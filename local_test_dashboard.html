@@ -182,6 +182,48 @@ details[open] > .review-summary::before {
 .review-summary .badge {
   margin-inline-start: auto;
 }
+.assignment-scan {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  details[data-pending]:not([open]) > .review-summary {
+    position: relative;
+    overflow: hidden;
+    border-radius: 6px;
+  }
+  .assignment-scan {
+    display: block;
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    overflow: clip;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  details[data-pending]:not([open]) > .review-summary::after,
+  .assignment-scan::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 36%;
+    background: linear-gradient(105deg, transparent, var(--scan-glow), transparent);
+    pointer-events: none;
+    animation: light-sweep 5s ease-in-out infinite;
+  }
+  details[data-pending]:not([open]) > .review-summary::after {
+    --scan-glow: color-mix(in srgb, var(--warning) 15%, transparent);
+  }
+  .assignment-scan::after {
+    --scan-glow: color-mix(in srgb, var(--accent) 11%, transparent);
+    animation-duration: 8s;
+    animation-delay: 1s;
+  }
+  @keyframes light-sweep {
+    0% { transform: translateX(-110%); }
+    48%, 100% { transform: translateX(290%); }
+  }
+}
 .review-list {
   margin-top: 16px;
   display: grid;
@@ -251,7 +293,9 @@ details[open] > .review-summary::before {
   overflow-wrap: anywhere;
 }
 .event-review-action {
-  padding: 8px;
+  position: relative;
+  z-index: 1;
+  padding: 4px 8px;
   margin: 0;
   border: 1px solid var(--accent);
   border-radius: 12px;
@@ -555,6 +599,8 @@ details[open] > .review-summary::before {
 }
 :root {
   color-scheme: light;
+  --event-card-width: 320px;
+  --event-card-height: 396px;
   --bg: #f6f7fb;
   --surface: #fff;
   --subtle: #f0f2f8;
@@ -984,12 +1030,14 @@ svg {
 }
 .event-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(285px, 1fr));
+  grid-template-columns: repeat(auto-fill, min(100%, var(--event-card-width)));
   gap: 14px;
   align-items: start;
 }
 .event-card {
   padding: 16px;
+  block-size: var(--event-card-height);
+  overflow: clip;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -997,6 +1045,20 @@ svg {
   border: 1px solid var(--border);
   border-radius: 14px;
   min-width: 0;
+}
+.event-card > * {
+  flex-shrink: 0;
+}
+.event-card[data-event-type="Task"] {
+  block-size: 332px;
+  padding: 12px;
+  gap: 5px;
+}
+.event-card[data-event-type="Task"] footer {
+  padding-top: 7px;
+}
+.event-card:is([data-event-type="Meet"], [data-event-type="Learning"]) {
+  gap: 6px;
 }
 .event-card.completed {
   border-color: var(--success);
@@ -1026,7 +1088,10 @@ svg {
   background: var(--accent-soft);
 }
 .event-review-action > .button {
-  margin-top: 6px;
+  position: absolute;
+  inset-block-start: calc(100% + 3px);
+  inset-inline-start: 0;
+  box-shadow: var(--shadow);
 }
 .event-progress-summary > .text-link {
   display: inline-flex;
@@ -1040,6 +1105,17 @@ svg {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.event-card .event-card-title {
+  display: -webkit-box;
+  min-block-size: 3em;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.event-card[data-event-type="Task"] .event-card-title {
+  min-block-size: 1.5em;
+  -webkit-line-clamp: 1;
+}
 .event-card .description {
   color: var(--muted);
   font-size: 12px;
@@ -1050,9 +1126,26 @@ svg {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.event-card .description.expanded {
+.event-card .card-description {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.event-card .description {
+  -webkit-line-clamp: 1;
+}
+.event-metadata-text {
   display: block;
-  overflow: visible;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event-description-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .description-toggle {
   padding: 3px 0;
@@ -1126,22 +1219,83 @@ svg {
 .markdown-content pre { white-space: pre-wrap; }
 .markdown-content th, .markdown-content td { border: 1px solid var(--border); padding: 6px; }
 .markdown-content img { max-width: 100%; }
+.tracking-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block: 12px 8px;
+}
+.tracking-filters > .field {
+  flex: 1 1 8rem;
+}
+.tracking-filters > .field:first-child {
+  flex-basis: 12rem;
+}
+.tracking-count {
+  margin-block: 0 8px;
+}
+.tracking-legend {
+  margin-block: 8px 0;
+  font-size: 12px;
+}
 .progress-detail-list {
+  --tracking-status-width: 7.35rem;
+  --tracking-obligation-width: 5.25rem;
+  flex: 1 1 auto;
+  min-block-size: 4rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 .progress-detail-list li {
-  display: flex;
+  box-sizing: border-box;
+  block-size: 4rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tracking-status-width);
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 0;
   border-bottom: 1px solid var(--border);
 }
-.progress-detail-list li > :first-child {
-  flex: 1;
+.attendance-detail-list li {
+  grid-template-columns: minmax(0, 1fr) var(--tracking-obligation-width) var(--tracking-status-width);
+}
+.progress-detail-list li strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   overflow-wrap: anywhere;
-  min-width: 8em;
+  line-height: 1.25;
+}
+.progress-detail-list li small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.progress-detail-list li > .badge {
+  block-size: 30px;
+  line-height: 1.15;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+}
+.attendance-detail-list li > .muted {
+  text-align: center;
+}
+@media (max-width: 520px) {
+  .tracking-overlay .tracking-filters:has(> :nth-child(3)) > .field:first-child {
+    flex-basis: 100%;
+  }
+  .progress-detail-list {
+    --tracking-status-width: 5.75rem;
+    --tracking-obligation-width: 4.5rem;
+  }
+  .progress-detail-list li {
+    gap: 6px;
+  }
 }
 .progress-detail-list small, .task-attachment-list small {
   display: block;
@@ -1161,7 +1315,13 @@ svg {
   height: 5px;
 }
 .task-tools {
-  justify-content: space-between;
+  justify-content: flex-start;
+}
+.task-tools > select {
+  flex: 1 1 90px;
+}
+.task-tools > .icon-button {
+  flex: 0 0 auto;
 }
 .task-assignees {
   min-width: 0;
@@ -1177,40 +1337,25 @@ svg {
 .task-assignees > .meta {
   font-size: 11px;
 }
-.task-assignee-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-  min-height: 28px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
+.task-assignee-preview {
   font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.task-assignee-toggle:hover {
-  background: var(--accent-soft);
 }
 .task-assignee-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: grid;
+  grid-auto-rows: 30px;
+  gap: 2px;
   list-style: none;
   padding: 0;
   margin: 0;
 }
 .task-assignee-list li {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 105px;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
   max-width: 100%;
-  padding: 3px 7px;
+  padding: 1px 7px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--subtle);
@@ -1219,20 +1364,27 @@ svg {
   line-height: 1.5;
 }
 .task-assignee-list bdi {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   min-width: 0;
   overflow-wrap: anywhere;
+  line-height: 1.1;
 }
 .task-assignee-list small {
-  flex-shrink: 0;
+  justify-self: start;
+  padding: 1px 5px;
+  border-radius: 5px;
   color: var(--muted);
   font-size: 9px;
+  white-space: nowrap;
 }
-.task-assignee-list .own-task-assignment { max-width: 100%; }
 .personal-task-toggle {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
+  min-height: 26px;
   border: 0;
   border-radius: 6px;
   padding: 2px 6px;
@@ -1242,16 +1394,23 @@ svg {
   cursor: pointer;
   white-space: nowrap;
 }
+.task-assignee-list .personal-task-toggle {
+  justify-self: start;
+  min-height: 24px;
+}
 .personal-task-toggle[aria-checked="true"], .task-assignee-list .task-person-done {
   background: var(--success-bg);
   color: var(--success);
 }
-.task-attachment-list a { max-width: 100%; overflow-wrap: anywhere; }
-@media (pointer: coarse) {
-  .task-assignee-toggle {
-    min-height: 38px;
-  }
+.task-progress-detail-list {
+  --tracking-status-width: 8rem;
 }
+.task-progress-detail-list .personal-task-toggle {
+  justify-content: center;
+  block-size: 30px;
+  font-size: 11px;
+}
+.task-attachment-list a { max-width: 100%; overflow-wrap: anywhere; }
 .event-card .task-evidence .button.icon-button {
   width: 28px;
   height: 28px;
@@ -1272,7 +1431,7 @@ svg {
   }
 }
 .event-card footer {
-  margin-top: 2px;
+  margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid var(--border);
   min-width: 0;
@@ -1416,7 +1575,7 @@ th.sticky-col {
 }
 .task-board {
   display: grid;
-  grid-template-columns: repeat(5, minmax(240px, 1fr));
+  grid-template-columns: repeat(5, min(100%, var(--event-card-width)));
   gap: 16px;
   overflow-x: auto;
   padding-bottom: 12px;
@@ -1424,17 +1583,17 @@ th.sticky-col {
 .task-column {
   background: var(--subtle);
   border-radius: 12px;
-  padding: 10px;
+  padding-block: 10px;
   min-width: 0;
 }
-.task-column h3 {
+.task-column > h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 14px;
+  margin-inline: 10px;
 }
 .task-column .event-card {
-  padding: 14px;
   margin-bottom: 12px;
 }
 .task-column .event-card h3 {
@@ -1895,6 +2054,10 @@ th.sticky-col {
   font-size: 11px;
   padding: 5px 6px;
 }
+.event-card .task-tools > select {
+  min-width: 86px;
+  max-width: 110px;
+}
 .member-profile-lists {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -2065,6 +2228,38 @@ dialog {
 dialog::backdrop {
   background: #101b32a3;
   backdrop-filter: blur(3px);
+}
+.event-overlay {
+  block-size: min(42rem, calc(100dvh - 40px));
+  overflow: hidden;
+}
+.event-overlay[open] {
+  display: flex;
+  flex-direction: column;
+}
+.event-overlay .dialog-header {
+  flex-shrink: 0;
+}
+.event-overlay .dialog-header h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  min-block-size: 2.5em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.event-overlay .dialog-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+.tracking-overlay .dialog-body {
+  display: flex;
+  flex-direction: column;
+}
+.tracking-overlay .dialog-body > :not(.progress-detail-list) {
+  flex-shrink: 0;
 }
 .dialog-header {
   display: flex;
@@ -2322,7 +2517,6 @@ dialog::backdrop {
   .panel {
     padding: 18px;
   }
-  .event-grid,
   .three-col,
   .hierarchy-branches {
     grid-template-columns: 1fr;
@@ -2354,9 +2548,6 @@ dialog::backdrop {
   }
   .filter {
     flex: 1;
-  }
-  .task-board {
-    grid-template-columns: repeat(5, 260px);
   }
   .header-inner {
     gap: 12px;
@@ -2651,6 +2842,7 @@ body {
 }
 .event-card {
   position: relative;
+  isolation: isolate;
   transition:
     transform 0.2s,
     box-shadow 0.2s,
@@ -3763,6 +3955,7 @@ const HubModel = (() => {
   };
   const REVIEW_TYPES = ["Learning", "Meet"];
   const COMPLETION_STATES = ["Uncompleted", "Pending", "Completed"];
+  const EVIDENCE_UPLOAD_FAILURE = "Google Drive could not save the evidence file.";
   const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
   const TASK_ATTACHMENT_FORMATS = {
     pdf: ["application/pdf", "JVBERi0"],
@@ -5490,6 +5683,7 @@ const HubModel = (() => {
     EVENT_COLUMNS,
     REVIEW_TYPES,
     COMPLETION_STATES,
+    EVIDENCE_UPLOAD_FAILURE,
     MAX_EVIDENCE_BYTES,
     TASK_ATTACHMENT_ACCEPT,
     completionStatus,
@@ -6403,9 +6597,14 @@ const HubActions = (() => {
         } catch (error) {
           job.state = job.replacedBy ? "superseded" : "failed";
           job.error = error.message || String(error);
+          job.canSubmitWithoutFile =
+            job.action === "completeEvent" && !!job.payload.upload &&
+            job.error.includes(model.EVIDENCE_UPLOAD_FAILURE);
           if (job.owner === owner() && job.state === "failed")
             onNotice?.(
-              `Couldn’t save “${job.title}”. Open the sync indicator beside Refresh to retry.`,
+              job.canSubmitWithoutFile
+                ? "Drive couldn’t save the evidence. Open the sync indicator to retry or submit without the file."
+                : `Couldn’t save “${job.title}”. Open the sync indicator beside Refresh to retry.`,
               "error",
             );
           emit();
@@ -6483,18 +6682,31 @@ const HubActions = (() => {
       dispatch(job);
       return job;
     }
-    function retry(id) {
+    function retry(id, withoutFile = false) {
       const job = jobs.find((item) => item.id === id && item.owner === owner());
       if (!job || job.state !== "failed" || job.replacedBy) return;
+      let attempt = job;
+      if (withoutFile) {
+        if (!job.canSubmitWithoutFile) return;
+        const payload = { ...job.payload };
+        delete payload.upload;
+        attempt = { ...job, payload, timestamp: now() };
+      }
       try {
-        apply(view(), job);
+        apply(view(), attempt);
       } catch (error) {
         job.error = error.message || String(error);
         emit();
         return;
       }
+      if (withoutFile) {
+        job.payload = attempt.payload;
+        job.timestamp = attempt.timestamp;
+        projections.delete(job);
+      }
       job.state = "queued";
       job.error = "";
+      job.canSubmitWithoutFile = false;
       emit();
       dispatch(job);
     }
@@ -7144,7 +7356,7 @@ function Heading({ eyebrow, title, description, children, hero = false }) {
     </div>
   );
 }
-function Modal({ title, onClose, children, busy = false }) {
+function Modal({ title, onClose, children, busy = false, className }) {
   const ref = useRef();
   const titleId = React.useId();
   useEffect(() => {
@@ -7155,6 +7367,7 @@ function Modal({ title, onClose, children, busy = false }) {
   return (
     <dialog
       ref={ref}
+      className={className}
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
@@ -7165,7 +7378,7 @@ function Modal({ title, onClose, children, busy = false }) {
       }}
     >
       <div className="dialog-header">
-        <h2 id={titleId} dir="auto">{title}</h2>
+        <h2 id={titleId} dir="auto" title={title}>{title}</h2>
         <Button
           icon="x"
           className="icon-button ghost"
@@ -7896,7 +8109,8 @@ function ReviewQueue({ db, type, eventId = "", onReview, busy }) {
       row["Event Type"] === type && (!eventId || row["Event ID"] === eventId),
   );
   return (
-    <details className="panel review-queue" aria-label="Admin review queue" open={eventId ? true : undefined}>
+    <details className="panel review-queue" aria-label="Admin review queue"
+      open={eventId ? true : undefined} data-pending={rows.length || undefined}>
       <summary className="review-summary">
         <strong>Admin review · {type === "Meet" ? "Attendance" : "Courses"}</strong>
         <span className="badge warning">{rows.length} pending</span>
@@ -7963,14 +8177,14 @@ function TaskAttachmentEditor({ event, onSave, onClose }) {
           setReading(false);
         }
       }}>
-        <label className="field">File
-          <input type="file" name="file" accept={M.TASK_ATTACHMENT_ACCEPT} required disabled={reading} />
-        </label>
-        <small className="muted">PDF, PNG, JPG, GIF, Markdown, text, CSV and Office files up to 10 MB.</small>
         <label className="field">Label (optional)
           <input className="input" value={label} maxLength={120} disabled={reading}
             onChange={(e) => setLabel(e.target.value)} />
         </label>
+        <label className="field">File
+          <input type="file" name="file" accept={M.TASK_ATTACHMENT_ACCEPT} required disabled={reading} />
+        </label>
+        <small className="muted">PDF, PNG, JPG, GIF, Markdown, text, CSV and Office files up to 10 MB.</small>
         {error && <Notice kind="error">{error}</Notice>}
         <div className="dialog-footer">
           <Button type="submit" className="primary" icon="upload" disabled={reading}>Upload file</Button>
@@ -7980,14 +8194,14 @@ function TaskAttachmentEditor({ event, onSave, onClose }) {
   );
 }
 function TaskEvidence({ event, member, admin, onSave, busy, children }) {
-  const [open, setOpen] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [panel, setPanel] = useState("");
   const [url, setUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef(newRequestId());
   const links = event.links || [];
   const files = event.attachments;
+  const hasResources = links.length > 0 || files.length > 0;
   const canAdd =
     member &&
     (admin ||
@@ -8024,7 +8238,7 @@ function TaskEvidence({ event, member, admin, onSave, busy, children }) {
       )}
     </li>
   );
-  if (!canAdd && !links.length && !files.length && !children) return null;
+  if (!canAdd && !hasResources && !children) return null;
   return (
     <section
       className="task-evidence"
@@ -8032,53 +8246,57 @@ function TaskEvidence({ event, member, admin, onSave, busy, children }) {
     >
       <div className="task-tools">
         {children}
-        {canAdd && !open && (
-          <Button
-            className="small"
-            icon="link"
-            disabled={busy}
-            aria-label="Add evidence link"
-            title="Add evidence link"
-            onClick={() => setOpen(true)}
-          >
-            Add link
-          </Button>
+        {canAdd && (
+          <>
+            <Button className="small icon-button" icon="link" disabled={busy}
+              aria-label="Add evidence link" title="Add evidence link"
+              onClick={() => setPanel("link")} />
+            <Button className="small icon-button" icon="upload" disabled={busy}
+              aria-label="Upload attachment" title="Upload attachment"
+              onClick={() => setPanel("upload")} />
+          </>
+        )}
+        {hasResources && (
+          <Button className="small icon-button" icon="folder-open"
+            aria-label="View attachments and links" title="View attachments and links"
+            onClick={() => setPanel("resources")} />
         )}
       </div>
-      {canAdd && (
-        <Button className="small" icon="paperclip" disabled={busy}
-          onClick={() => setUploadOpen(true)}>Upload attachment</Button>
+      {panel === "upload" && (
+        <TaskAttachmentEditor event={event} onSave={onSave} onClose={() => setPanel("")} />
       )}
-      {files.length > 0 && (
-        <ul className="task-attachment-list" aria-label="Task attachments">
-          {files.map((file) => {
-            const url = IS_LOCAL && file.fileId?.startsWith("local-")
-              ? LocalHub.fileUrl(file.id) : safeUrl(file.url);
-            return (
-              <li key={file.id}>
-                <div>
-                  {url ? (
-                    <a href={url} target="_blank" rel="noopener noreferrer" title={file.name}>
-                      <Icon name="paperclip" size={13} />
-                      <bdi>{file.label || file.name}</bdi>
-                    </a>
-                  ) : <span>{file.label || file.name} · {file.fileId ? "Unavailable" : "Uploading…"}</span>}
-                  {file.uploader && <small>Uploaded by <bdi>{file.uploader}</bdi></small>}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+      {panel === "resources" && (
+        <Modal className="event-overlay" title={`Attachments and links · ${event.title}`}
+          onClose={() => setPanel("")}>
+          {files.length > 0 && (
+            <ul className="task-attachment-list" aria-label="Task attachments">
+              {files.map((file) => {
+                const url = IS_LOCAL && file.fileId?.startsWith("local-")
+                  ? LocalHub.fileUrl(file.id) : safeUrl(file.url);
+                return (
+                  <li key={file.id}>
+                    <div>
+                      {url ? (
+                        <a href={url} target="_blank" rel="noopener noreferrer" title={file.name}>
+                          <Icon name="paperclip" size={13} />
+                          <bdi>{file.label || file.name}</bdi>
+                        </a>
+                      ) : <span>{file.label || file.name} · {file.fileId ? "Unavailable" : "Uploading…"}</span>}
+                      {file.uploader && <small>Uploaded by <bdi>{file.uploader}</bdi></small>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {links.length > 0 && (
+            <ul aria-label="Task evidence links">{[...links].reverse().map(render)}</ul>
+          )}
+          {!hasResources && <p className="muted">No attachments or links.</p>}
+        </Modal>
       )}
-      {uploadOpen && <TaskAttachmentEditor event={event} onSave={onSave} onClose={() => setUploadOpen(false)} />}
-      {links.length > 0 && <ul>{links.slice(-3).reverse().map(render)}</ul>}
-      {links.length > 3 && (
-        <details>
-          <summary>View earlier links ({links.length - 3})</summary>
-          <ul>{links.slice(0, -3).reverse().map(render)}</ul>
-        </details>
-      )}
-      {open && (
+      {panel === "link" && (
+        <Modal title="Add evidence link" onClose={() => setPanel("")} busy={saving}>
         <form
           className="task-link-form"
           onSubmit={async (e) => {
@@ -8094,7 +8312,7 @@ function TaskEvidence({ event, member, admin, onSave, busy, children }) {
               })
             ) {
               setUrl("");
-              setOpen(false);
+              setPanel("");
               requestId.current = newRequestId();
             } else
               setError(
@@ -8129,57 +8347,15 @@ function TaskEvidence({ event, member, admin, onSave, busy, children }) {
               type="button"
               className="small"
               disabled={saving}
-              onClick={() => setOpen(false)}
+              onClick={() => setPanel("")}
             >
               Cancel
             </Button>
           </div>
         </form>
+        </Modal>
       )}
     </section>
-  );
-}
-function CardDescription({ text, title }) {
-  const [expanded, setExpanded] = useState(false);
-  const [canExpand, setCanExpand] = useState(false);
-  const content = useRef(null);
-  const descriptionId = React.useId();
-  useEffect(() => {
-    const measure = () => {
-      const node = content.current;
-      if (node)
-        setCanExpand(
-          node.scrollHeight >
-            parseFloat(getComputedStyle(node).lineHeight) * 2 + 1,
-        );
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(content.current);
-    measure();
-    return () => observer.disconnect();
-  }, [text]);
-  return (
-    <div className="card-description">
-      <p
-        ref={content}
-        id={descriptionId}
-        className={"description " + (expanded ? "expanded" : "")}
-        dir="auto"
-      >
-        {text}
-      </p>
-      {canExpand && (
-        <button
-          className="text-link description-toggle"
-          aria-expanded={expanded}
-          aria-controls={descriptionId}
-          aria-label={`${expanded ? "Show less" : "Read more"} about ${title}`}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? "Show less" : "Read more"}
-        </button>
-      )}
-    </div>
   );
 }
 function TelegramPreview({
@@ -8408,14 +8584,28 @@ function EventTools({
     </div>
   );
 }
+function TaskCompletionToggle({ event, person, onSetCompletion, busy }) {
+  const completed = event.completed.has(person.key);
+  return (
+    <button type="button" className="personal-task-toggle" role="switch"
+      aria-label={`My completion for ${event.title}`} aria-checked={completed} disabled={busy}
+      title={completed ? "Mark incomplete" : "Mark complete"}
+      onClick={() => onSetCompletion("setTaskCompletion", {
+        key: event.key, completed: !completed,
+      })}>
+      <Icon name={completed ? "check-circle-2" : "circle"} size={14} />
+      {completed ? "Completed" : "Not completed"}
+    </button>
+  );
+}
 function TaskAssignees({ event, member, onSetCompletion, busy }) {
-  const [expanded, setExpanded] = useState(false);
-  const listId = React.useId();
+  const [open, setOpen] = useState(false);
   const viewer = member && M.memberKey(member);
   const entries = [
     ...event.eligible.map((person) => ({
       key: M.memberKey(person),
       name: person.Name,
+      email: person.Mail,
     })),
     ...event.unresolved.map((name) => ({
       key: "unmatched:" + M.norm(name),
@@ -8425,9 +8615,8 @@ function TaskAssignees({ event, member, onSetCompletion, busy }) {
   ];
   const assignees = [
     ...new Map(entries.map((person) => [person.key, person])).values(),
-  ];
-  const shown = (person, index) => index < 3 || (person.key === viewer && !!onSetCompletion);
-  const remaining = assignees.filter((person, index) => !shown(person, index)).length;
+  ].sort((a, b) => Number(b.key === viewer) - Number(a.key === viewer));
+  const completionProps = { event, onSetCompletion, busy };
   return (
     <section
       className="task-assignees"
@@ -8438,76 +8627,170 @@ function TaskAssignees({ event, member, onSetCompletion, busy }) {
           <Icon name="users" size={13} />
           Assignees
         </span>
-        {remaining > 0 && (
-          <button
-            type="button"
-            className="task-assignee-toggle"
-            aria-label={`${expanded ? "Show fewer" : "Show more"} assignees for ${event.title}`}
-            aria-expanded={expanded}
-            aria-controls={listId}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded ? "Show less" : `+${remaining} more`}
-            <Icon name={expanded ? "chevron-up" : "chevron-down"} size={13} />
+        {assignees.length > 0 && (
+          <button type="button" className="text-link task-assignee-preview"
+            aria-label={`View assignees for ${event.title}`} onClick={() => setOpen(true)}>
+            View all ({assignees.length})
           </button>
         )}
       </div>
       {assignees.length ? (
-        <ul className="task-assignee-list" id={listId}>
-          {assignees.filter((person, index) => expanded || shown(person, index)).map((person) => (
-            <li key={person.key} title={person.name}
-              className={person.key === viewer && onSetCompletion ? "own-task-assignment" : ""}>
+        <ul className="task-assignee-list" aria-label={`Assignee preview for ${event.title}`}>
+          {assignees.slice(0, 3).map((person) => (
+            <li key={person.key} title={person.name}>
               <bdi>{person.name}</bdi>
               {person.unmatched && <small>Not linked</small>}
               {!person.unmatched && (person.key === viewer && onSetCompletion ? (
-                <button type="button" className="personal-task-toggle" role="switch"
-                  aria-label={`My completion for ${event.title}`}
-                  aria-checked={event.completed.has(person.key)}
-                  disabled={busy}
-                  onClick={() => onSetCompletion("setTaskCompletion", {
-                    key: event.key,
-                    completed: !event.completed.has(person.key),
-                  })}>
-                  <Icon name={event.completed.has(person.key) ? "check-circle-2" : "circle"} size={14} />
-                  {event.completed.has(person.key) ? "Completed" : "Mark complete"}
-                </button>
-              ) : event.completed.has(person.key) && <small className="task-person-done">Completed</small>)}
+                <TaskCompletionToggle person={person} {...completionProps} />
+              ) : (
+                <small className={event.completed.has(person.key) ? "task-person-done" : ""}>
+                  {event.completed.has(person.key) ? "Completed" : "Not completed"}
+                </small>
+              ))}
             </li>
           ))}
         </ul>
       ) : (
         <p className="meta">No assignees</p>
       )}
+      {open && (
+        <TaskAssigneeDetails assignees={assignees} viewer={viewer}
+          onClose={() => setOpen(false)} {...completionProps} />
+      )}
     </section>
   );
 }
-function MeetingAttendance({ event }) {
+function TrackingFilters({ searchLabel, search, onSearch, children }) {
   return (
-    <>
-      <p className="muted">{event.totalCompleted} of {event.totalEligible} invited members attended.</p>
-      {!event.totalEligible && <p className="muted">No invitees recorded.</p>}
-      <ul className="progress-detail-list">
-        {event.eligible.map((person) => {
-          const state = M.eventState(event, person, today());
-          return (
-            <li key={M.memberKey(person)}>
-              <strong dir="auto">{person.Name}</strong>
-              <span className={"badge meeting-obligation " + (event.optionalMembers.has(M.memberKey(person)) ? "optional" : "mandatory")}>
-                {event.optionalMembers.has(M.memberKey(person)) ? "Optional" : "Mandatory"}
-              </span>
-              <span className={"badge " + (state.completed ? "success" : state.pending ? "warning" : "")}>
-                {state.completed ? "Attended" : state.pending ? "Pending review" : "Not recorded"}
-              </span>
-            </li>
-          );
-        })}
-        {[...new Set(event.unresolved)].map((name) => (
-          <li key={name}>
-            <strong dir="auto">{name}</strong>
-            <span className="badge">{event.legacyCompletions.some((token) => M.norm(token) === M.norm(name)) ? "Attended · Not linked" : "Not linked"}</span>
+    <div className="tracking-filters">
+      <label className="field">
+        {searchLabel}
+        <input className="input" type="search" value={search}
+          onChange={(e) => onSearch(e.target.value)} />
+      </label>
+      {children}
+    </div>
+  );
+}
+function TrackingFilter({ label, value, onChange, options }) {
+  const id = React.useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((option) => <option key={option}>{option}</option>)}
+      </select>
+    </div>
+  );
+}
+function trackingStatus(event, member, date) {
+  const state = M.eventState(event, member, date);
+  if (state.completed) return event.type === "Meet" ? "Attended" : "Completed";
+  if (state.pending) return "Pending review";
+  return event.type === "Meet" ? "Not recorded" : "Assigned";
+}
+function TrackingBadge({ status }) {
+  const tone = ["Attended", "Completed"].includes(status)
+    ? "success" : status === "Pending review" ? "warning" : "";
+  return <span className={`badge tracking-status ${tone}`}>{status}</span>;
+}
+function TaskAssigneeDetails({ assignees, viewer, onClose, event, onSetCompletion, busy }) {
+  const [search, setSearch] = useState("");
+  const query = M.norm(search);
+  const visible = assignees.filter((person) =>
+    M.norm(`${person.name} ${person.email || ""}`).includes(query),
+  );
+  return (
+    <Modal className="event-overlay tracking-overlay" title={`Assignees · ${event.title}`} onClose={onClose}>
+      <TrackingFilters searchLabel="Search assignees" search={search} onSearch={setSearch} />
+      <p className="meta tracking-count" role="status">
+        Showing {visible.length} of {assignees.length} assignees
+      </p>
+      {!visible.length && <p className="muted">No assignees match the search.</p>}
+      <ul className="progress-detail-list task-progress-detail-list" aria-label="Task completion results"
+        tabIndex={visible.length ? 0 : undefined}>
+        {visible.map((person) => (
+          <li key={person.key}>
+            <div>
+              <strong dir="auto" title={person.name}>{person.name}</strong>
+              {person.unmatched && <small>Not linked</small>}
+            </div>
+            {person.key === viewer && onSetCompletion ? (
+              <TaskCompletionToggle person={person} event={event} onSetCompletion={onSetCompletion} busy={busy} />
+            ) : (
+              <TrackingBadge status={person.unmatched ? "Unknown" :
+                event.completed.has(person.key) ? "Completed" : "Not completed"} />
+            )}
           </li>
         ))}
       </ul>
+    </Modal>
+  );
+}
+function MeetingAttendance({ event }) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("All attendees");
+  const [obligation, setObligation] = useState("Any obligation");
+  const legacyAttendance = new Set(event.legacyCompletions.map(M.norm));
+  const date = today();
+  const rows = [
+    ...event.eligible.map((person) => ({
+      key: M.memberKey(person),
+      name: person.Name,
+      email: person.Mail,
+      obligation: event.optionalMembers.has(M.memberKey(person)) ? "Optional" : "Mandatory",
+      status: trackingStatus(event, person, date),
+    })),
+    ...[...new Map(event.unresolved.map((name) => [M.norm(name), name])).values()]
+      .map((name) => ({
+        key: "unlinked:" + M.norm(name),
+        name,
+        unlinked: true,
+        status: legacyAttendance.has(M.norm(name)) ? "Attended" : "Unknown",
+      })),
+  ];
+  const query = M.norm(search);
+  const visible = rows.filter((row) =>
+    M.norm(`${row.name} ${row.email || ""}`).includes(query) &&
+    (filter === "All attendees" || filter === row.status || (filter === "Not linked" && row.unlinked)) &&
+    (obligation === "Any obligation" || obligation === row.obligation),
+  );
+  return (
+    <>
+      <p className="muted">{event.totalCompleted} of {event.totalEligible} invited members attended.</p>
+      {rows.length > 0 && (
+        <>
+          <TrackingFilters searchLabel="Search attendees" search={search} onSearch={setSearch}>
+            <TrackingFilter label="Attendee status" value={filter} onChange={setFilter}
+              options={["All attendees", "Attended", "Pending review", "Not recorded", "Unknown", "Not linked"]} />
+            <TrackingFilter label="Obligation" value={obligation} onChange={setObligation}
+              options={["Any obligation", "Mandatory", "Optional"]} />
+          </TrackingFilters>
+          <p className="meta tracking-count" role="status">Showing {visible.length} of {rows.length} attendees</p>
+        </>
+      )}
+      {!visible.length && <p className="muted">{rows.length ? "No attendees match the search and filters." : "No invitees recorded."}</p>}
+      <ul className="progress-detail-list attendance-detail-list" aria-label="Attendance results"
+        tabIndex={visible.length ? 0 : undefined}>
+        {visible.map((row) => (
+          <li key={row.key}>
+            <div>
+              <strong dir="auto" title={row.name}>{row.name}</strong>
+              {row.unlinked && <small>Not linked</small>}
+            </div>
+            {row.obligation ? (
+              <span className={`badge meeting-obligation ${row.obligation.toLowerCase()}`}>{row.obligation}</span>
+            ) : <span className="muted" aria-label="Obligation unknown">—</span>}
+            <TrackingBadge status={row.status} />
+          </li>
+        ))}
+      </ul>
+      {rows.length > 0 && (
+        <p className="muted tracking-legend">
+          <strong>Not linked</strong> means the recorded name could not be matched to a team member.
+          {" "}<strong>Not recorded</strong> means the linked member has no current attendance submission.
+        </p>
+      )}
     </>
   );
 }
@@ -8548,6 +8831,7 @@ function EventCard({
     /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/|$)/i.test(rawLink)
       ? safeUrl("https://" + rawLink)
       : "");
+  const meetingLocation = event.type === "Meet" && !link ? rawLink : "";
   const pending =
     admin && M.REVIEW_TYPES.includes(event.type)
       ? [...event.submissions.values()].filter(
@@ -8573,6 +8857,9 @@ function EventCard({
       }}
       onDragEnd={() => onDrag && onDrag("")}
     >
+      {state.eligible && allowCompletion && !syncJob && (
+        <span className="assignment-scan" aria-hidden="true" />
+      )}
       <div className="event-card-header">
         <div className="event-status">
           <span
@@ -8626,7 +8913,7 @@ function EventCard({
           syncJob={syncJob}
         />
       </div>
-      <h3 dir="auto">{event.title}</h3>
+      <h3 className="event-card-title" dir="auto" title={event.title}>{event.title}</h3>
       {event.type === "Task" && <TaskAssignees event={event} member={member}
         onSetCompletion={syncJob ? undefined : onTaskLink} busy={busy} />}
       {event.type === "Meet" && (
@@ -8647,12 +8934,6 @@ function EventCard({
                 : "Past meeting"}
           </small>
         </div>
-      )}
-      {event.type === "Meet" && event.row.Attachments && !link && (
-        <p className="meta">
-          <Icon name="map-pin" size={14} />
-          {event.row.Attachments}
-        </p>
       )}
       {syncJob && (
         <p className="muted event-sync-hint">
@@ -8675,11 +8956,8 @@ function EventCard({
           ))}
         </ol>
       )}
-      {state.pending && (
-        <p className="review-hint">Progress updates after admin approval.</p>
-      )}
       {pending.length > 0 && onReview && (
-        <details className="event-review-action">
+        <details className="event-review-action" data-pending={pending.length}>
           <summary className="review-summary">
             <strong>Admin review</strong>
             <span className="badge warning">{pending.length} pending</span>
@@ -8695,24 +8973,23 @@ function EventCard({
           </Button>
         </details>
       )}
-      {state.submission?.["Review Note"] && (
-        <p className="review-hint" dir="auto">
-          <strong>Reviewer feedback:</strong> {state.submission["Review Note"]}
-        </p>
-      )}
-      {state.submission && <EvidenceLink row={state.submission} />}
-      {event.type === "Task" && event.description && (
+      {(event.description || meetingLocation) && (
         <div className="card-description">
           <p className="description" dir="auto">{event.description}</p>
           <button className="text-link description-toggle" type="button"
-            aria-label={`Preview description for ${event.title}`}
-            onClick={() => setOverlay("description")}>Preview description</button>
+            aria-label={`${event.description ? "Preview description" : "View meeting details"} for ${event.title}`}
+            onClick={() => setOverlay("description")}>
+            {event.description ? "Preview description" : "View meeting details"}
+          </button>
         </div>
       )}
-      {event.type !== "Task" && event.description && (
-        <CardDescription text={event.description} title={event.title} />
-      )}
       <div className="event-metadata">
+        {state.submission && event.type !== "Task" && (
+          <button type="button" className="text-link description-toggle"
+            onClick={() => setOverlay("submission")}>
+            {state.submission["Review Note"] ? "Reviewer feedback" : "Submission details"}
+          </button>
+        )}
         {rating && (
           <span className="meta">
             Recorded rating: <strong>{rating.score}/10</strong>
@@ -8724,7 +9001,7 @@ function EventCard({
         {event.targetSkill && !event.requirement && (
           <span className="meta">
             <Icon name="sparkles" size={14} />
-            {event.targetSkill}
+            <span className="event-metadata-text" title={event.targetSkill}>{event.targetSkill}</span>
           </span>
         )}
         {event.type === "Learning" && (
@@ -8733,7 +9010,7 @@ function EventCard({
               {event.row.Obligability || "Optional"}
             </span>
             {event.row.Platform && (
-              <span className="meta">{event.row.Platform}</span>
+              <span className="meta event-metadata-text" title={event.row.Platform}>{event.row.Platform}</span>
             )}
           </>
         )}
@@ -8743,7 +9020,7 @@ function EventCard({
             Due {dateLabel(event.due)}
           </span>
         )}
-        {event.unresolved.length > 0 && (
+        {event.type !== "Task" && event.unresolved.length > 0 && (
           <span className="badge warning" title={event.unresolved.join("\n")}>
             {event.unresolved.length} unmatched names
           </span>
@@ -8891,10 +9168,32 @@ function EventCard({
           </TaskEvidence>
         )}
       </footer>
-      {overlay && (
-        <Modal title={overlay === "attendance" ? `Attendance · ${event.title}` : event.title}
-          onClose={() => setOverlay("")}>
-          {overlay === "attendance" ? <MeetingAttendance event={event} /> : <Markdown text={event.description} />}
+      {overlay === "attendance" && (
+        <Modal className="event-overlay tracking-overlay" title={`Attendance · ${event.title}`} onClose={() => setOverlay("")}>
+          <MeetingAttendance event={event} />
+        </Modal>
+      )}
+      {overlay === "description" && (
+        <Modal className="event-overlay" title={event.title} onClose={() => setOverlay("")}>
+          {meetingLocation && <p className="event-description-content" dir="auto">
+            <strong>Location</strong>{" "}{meetingLocation}
+          </p>}
+          {event.description && (event.type === "Task"
+            ? <Markdown text={event.description} />
+            : <p className="event-description-content" dir="auto">{event.description}</p>)}
+        </Modal>
+      )}
+      {overlay === "submission" && state.submission && (
+        <Modal className="event-overlay" title={`Submission · ${event.title}`} onClose={() => setOverlay("")}>
+          <div className="stack">
+            <p><strong>Status</strong> {state.status}</p>
+            {state.pending && <p className="muted">Progress updates after admin approval.</p>}
+            {state.submission.Evidence && <p className="event-description-content" dir="auto">{state.submission.Evidence}</p>}
+            {state.submission["Review Note"] && <p className="review-hint" dir="auto">
+              <strong>Reviewer feedback</strong>{" "}{state.submission["Review Note"]}
+            </p>}
+            <EvidenceLink row={state.submission} />
+          </div>
         </Modal>
       )}
     </article>
@@ -9078,7 +9377,7 @@ function EventTab({
           <Notice>
             Event settings are managed by the admins listed in the sheet.
             {type === "Task"
-              ? " Task progress follows its board status."
+              ? " Update your own completion from the task card."
               : M.REVIEW_TYPES.includes(type)
                 ? " Submit for admin approval; you can withdraw pending submissions or undo completion to make updates."
                 : " Eligible members can record their completion."}
@@ -9173,7 +9472,7 @@ function EventTab({
             (e) => M.eventState(e, member, today()).completed,
           ).length;
           return (
-            <section className="panel track" key={track}>
+            <section className="track" key={track}>
               <div className="track-header row spread">
                 <div>
                   <p className="eyebrow">Learning track</p>
@@ -9847,14 +10146,59 @@ function SkillsPage({
     </>
   );
 }
-function MemberProgress({ db, member, progress }) {
-  const [detailType, setDetailType] = useState("");
+function MemberProgressDetails({ db, member, type, onClose }) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("All statuses");
   const key = M.memberKey(member);
-  const detailEvents = detailType ? M.events(db, { types: [detailType] })
+  const events = M.events(db, { types: [type] })
     .filter((event) => event.completed.has(key) ||
       (!event.archived && event.eligible.some((person) => M.memberKey(person) === key)))
     .sort((a, b) => Number(b.completed.has(key)) - Number(a.completed.has(key)) ||
-      (b.meetingDate || b.due).localeCompare(a.meetingDate || a.due)) : [];
+      (b.meetingDate || b.due).localeCompare(a.meetingDate || a.due));
+  const query = M.norm(search);
+  const date = today();
+  const visible = events.map((event) => ({ event, status: trackingStatus(event, member, date) }))
+    .filter(({ event, status }) =>
+      M.norm(event.title).includes(query) &&
+      (filter === "All statuses" || status === filter || (filter === "Archived" && event.archived)),
+    );
+  return (
+    <Modal className="event-overlay tracking-overlay" title={`${M.LABELS[type]} · ${member.Name}`} onClose={onClose}>
+      {events.length > 0 && (
+        <>
+          <TrackingFilters searchLabel={type === "Meet" ? "Search meetings" : "Search tasks"}
+            search={search} onSearch={setSearch}>
+            <TrackingFilter label="Progress status" value={filter} onChange={setFilter}
+              options={type === "Meet"
+                ? ["All statuses", "Attended", "Pending review", "Not recorded", "Archived"]
+                : ["All statuses", "Completed", "Assigned", "Archived"]} />
+          </TrackingFilters>
+          <p className="meta tracking-count" role="status">Showing {visible.length} of {events.length} events</p>
+        </>
+      )}
+      {!visible.length && (
+        <p className="muted">{events.length
+          ? "No events match the search and filter." : "No assignments or completions recorded."}</p>
+      )}
+      <ul className="progress-detail-list member-event-detail-list" aria-label="Event results"
+        tabIndex={visible.length ? 0 : undefined}>
+        {visible.map(({ event, status }) => (
+          <li key={event.key}>
+            <div>
+              <strong dir="auto" title={event.title}>{event.title}</strong>
+              {(event.meetingDate || event.archived) && (
+                <small>{[event.meetingDate && meetingSchedule(event), event.archived && "Archived"].filter(Boolean).join(" · ")}</small>
+              )}
+            </div>
+            <TrackingBadge status={status} />
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  );
+}
+function MemberProgress({ db, member, progress }) {
+  const [detailType, setDetailType] = useState("");
   return (
     <section
       className="panel member-progress"
@@ -9912,28 +10256,8 @@ function MemberProgress({ db, member, progress }) {
         })}
       </div>
       {detailType && (
-        <Modal title={`${M.LABELS[detailType]} · ${member.Name}`} onClose={() => setDetailType("")}>
-          {!detailEvents.length && <p className="muted">No assignments or completions recorded.</p>}
-          <ul className="progress-detail-list">
-            {detailEvents.map((event) => {
-              const state = M.eventState(event, member, today());
-              const attended = detailType === "Meet";
-              return (
-                <li key={event.key}>
-                  <div>
-                    <strong dir="auto">{event.title}</strong>
-                    {event.meetingDate && <small>{meetingSchedule(event)}</small>}
-                  </div>
-                  {event.archived && <span className="badge">Archived</span>}
-                  <span className={"badge " + (state.completed ? "success" : state.pending ? "warning" : "")}>
-                    {state.completed ? (attended ? "Attended" : "Completed") :
-                      state.pending ? "Pending review" : (attended ? "Attendance not recorded" : "Assigned")}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </Modal>
+        <MemberProgressDetails key={detailType} db={db} member={member}
+          type={detailType} onClose={() => setDetailType("")} />
       )}
     </section>
   );
@@ -11841,7 +12165,7 @@ class ErrorBoundary extends React.Component {
     return this.props.children;
   }
 }
-function SaveIndicator({ jobs, onRetry, onDismiss }) {
+function SaveIndicator({ jobs, onRetry, onSubmitWithoutFile, onDismiss }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({});
   const control = useRef(null);
@@ -11930,6 +12254,11 @@ function SaveIndicator({ jobs, onRetry, onDismiss }) {
                 >
                   {job.kind === "update" ? "Retry update" : "Retry save"}
                 </Button>
+                {job.canSubmitWithoutFile && (
+                  <Button className="small" onClick={() => onSubmitWithoutFile(job.id)}>
+                    Submit without file
+                  </Button>
+                )}
                 <Button
                   className="small icon-button"
                   icon="x"
@@ -12235,6 +12564,7 @@ function App() {
                   ? actionsRef.current.retry(id)
                   : syncRef.current.retry(id)
               }
+              onSubmitWithoutFile={(id) => actionsRef.current.retry(id, true)}
               onDismiss={(id) =>
                 updates.some((job) => job.id === id)
                   ? actionsRef.current.dismiss(id)

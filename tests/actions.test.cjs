@@ -243,6 +243,30 @@ test("dependent submission, approval and undo share stable submission IDs withou
   assert.equal(h.data().completions[0].Status, "Uncompleted");
   assert.equal(h.data().activity.length, 3);
 });
+test("the optional evidence fallback keeps the submission and its request identity", async () => {
+  const h = harness();
+  const upload = {
+    name: "evidence.pdf", mimeType: "application/pdf",
+    base64: Buffer.from("%PDF-1.4\nEvidence").toString("base64"),
+  };
+  const job = h.actions.mutate("completeEvent", {
+    key: "Learning:learning-1", evidence: "Keep this note", upload,
+  });
+  await tick();
+  h.requests.shift().reject(new Error(M.EVIDENCE_UPLOAD_FAILURE + " Limit exceeded: Drive."));
+  await tick();
+  assert.equal(h.jobs()[0].canSubmitWithoutFile, true);
+  assert.equal(h.jobs()[0].payload.upload.base64, upload.base64);
+  assert.equal(h.view().completions.length, 0);
+  h.actions.retry(job.id, true);
+  await tick();
+  const request = h.succeed();
+  await tick();
+  assert.equal(request.payload.commandId, job.id);
+  assert.equal(request.payload.upload, undefined);
+  assert.equal(h.data().completions[0].Evidence, "Keep this note");
+  assert.equal(h.data().completions[0].Status, "Pending");
+});
 test("lost replies retry skill updates idempotently instead of duplicating assessments", async () => {
   const h = harness();
   const key = M.events(h.data()).find((event) => event.requirement).key;

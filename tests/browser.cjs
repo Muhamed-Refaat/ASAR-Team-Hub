@@ -265,18 +265,33 @@ function contrastAudit() {
       await dialog.getByRole("checkbox", { name: member.Name, exact: true }).check();
       await dialog.getByRole("button", { name: "Save task", exact: true }).click();
       const task = cardFor("Verify personal delivery");
+      const assignmentScan = task.locator(".assignment-scan");
+      assert.equal(await assignmentScan.evaluate((node) => getComputedStyle(node, "::after").animationName), "light-sweep");
       await task.getByRole("button", { name: "Preview description for Verify personal delivery" }).click();
       await dialog.getByRole("heading", { name: "Plan" }).waitFor();
       await close();
       await task.getByLabel("Move Verify personal delivery").selectOption("Completed");
       const toggle = task.getByRole("switch", { name: "My completion for Verify personal delivery" });
       assert.equal(await toggle.getAttribute("aria-checked"), "false");
+      assert.equal(await toggle.innerText(), "Not completed");
+      assert.equal(await task.locator(".task-assignee-list small").innerText(), "Not completed");
       await toggle.click();
       assert.equal(await toggle.getAttribute("aria-checked"), "true");
+      assert.equal(await toggle.innerText(), "Completed");
       await account.selectOption(member.Mail);
       assert.equal(await toggle.getAttribute("aria-checked"), "false");
-      await toggle.click();
+      await task.getByRole("button", { name: "View assignees for Verify personal delivery" }).click();
+      const resultList = dialog.getByRole("list", { name: "Task completion results" });
+      assert.equal(await resultList.getByRole("listitem").count(), 2);
+      await dialog.getByLabel("Search assignees").fill(member.Mail);
+      assert.equal(await resultList.getByRole("listitem").count(), 1);
+      await dialog.getByRole("switch", { name: "My completion for Verify personal delivery" }).click();
+      await close();
+      assert.equal(await toggle.getAttribute("aria-checked"), "true");
       await task.getByRole("button", { name: "Upload attachment", exact: true }).click();
+      const labelBox = await dialog.getByLabel("Label (optional)").boundingBox();
+      const fileBox = await dialog.getByLabel("File", { exact: true }).boundingBox();
+      assert.ok(labelBox.y < fileBox.y);
       await dialog.getByLabel("File", { exact: true }).setInputFiles({
         name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# Shared notes"),
       });
@@ -285,10 +300,13 @@ function contrastAudit() {
       await dialog.waitFor({ state: "hidden" });
       await account.selectOption(viewer.Mail);
       assert.equal(await toggle.count(), 0);
-      const attachment = task.getByRole("link", { name: "Shared notes", exact: true });
+      assert.equal(await assignmentScan.count(), 0);
+      await task.getByRole("button", { name: "View attachments and links", exact: true }).click();
+      const attachment = dialog.getByRole("link", { name: "Shared notes", exact: true });
       const [popup] = await Promise.all([ui.waitForEvent("popup"), attachment.click()]);
       assert.match(await popup.locator("body").innerText(), /# Shared notes/);
       await popup.close();
+      await close();
       await account.selectOption(admin.Mail);
       await nav(ui, "Meetings");
       await ui.getByRole("button", { name: "Create meeting", exact: true }).click();
@@ -300,6 +318,8 @@ function contrastAudit() {
       await dialog.getByRole("switch", { name: "Attendance logging open" }).check();
       await dialog.getByRole("button", { name: "Save event", exact: true }).click();
       const meet = cardFor("Verify attendance obligations");
+      const meetingScan = meet.locator(".assignment-scan");
+      await meetingScan.waitFor({ state: "attached" });
       await meet.locator(".meeting-schedule").getByText(/14:37 Cairo/).waitFor();
       assert.match(await meet.getAttribute("class"), /meeting-mandatory/);
       await meet.getByRole("button", { name: "Log attendance", exact: true }).click();
@@ -307,12 +327,28 @@ function contrastAudit() {
       const review = meet.locator("details.event-review-action");
       await review.waitFor();
       assert.equal(await review.getAttribute("open"), null);
-      await review.locator("summary").click();
+      const summary = review.locator("summary");
+      const scanner = () => summary.evaluate((node) => getComputedStyle(node, "::after").animationName);
+      assert.equal(await scanner(), "light-sweep");
+      await ui.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await scanner(), "none");
+      assert.equal(await meetingScan.evaluate((node) => getComputedStyle(node).display), "none");
+      await ui.emulateMedia({ reducedMotion: "no-preference" });
+      await summary.click();
+      assert.equal(await scanner(), "none");
+      assert.ok(await meet.evaluate((node) => node.scrollHeight <= node.clientHeight + 1));
       await review.getByRole("button", { name: "Review attendance for Verify attendance obligations", exact: true }).click();
       await dialog.getByRole("button", { name: "Approve completion", exact: true }).click();
       await meet.getByRole("button", { name: "View attendance progress for Verify attendance obligations" }).click();
       await dialog.getByRole("listitem").filter({ hasText: admin.Name }).getByText("Attended", { exact: true }).waitFor();
       await dialog.getByRole("listitem").filter({ hasText: member.Name }).getByText("Optional", { exact: true }).waitFor();
+      const attendanceSize = await dialog.boundingBox();
+      await dialog.getByLabel("Search attendees").fill(member.Mail);
+      await dialog.getByLabel("Obligation", { exact: true }).selectOption("Optional");
+      assert.equal(await dialog.getByRole("listitem").count(), 1);
+      await dialog.getByLabel("Attendee status").selectOption("Attended");
+      await dialog.getByText("No attendees match the search and filters.").waitFor();
+      assert.equal((await dialog.boundingBox()).height, attendanceSize.height);
       await close();
       const mandatoryBorder = await meet.evaluate((node) => getComputedStyle(node).borderInlineStartColor);
       await meet.getByRole("button", { name: "Edit Verify attendance obligations" }).click();
@@ -329,6 +365,13 @@ function contrastAudit() {
       ]) {
         await progress.getByRole("button", { name: type, exact: true }).click();
         await dialog.getByRole("listitem").filter({ hasText: title }).getByText(status, { exact: true }).waitFor();
+        assert.equal((await dialog.boundingBox()).height, attendanceSize.height);
+        await dialog.getByLabel(`Search ${type.toLowerCase()}`, { exact: true }).fill(title);
+        await dialog.getByLabel("Progress status").selectOption(status);
+        assert.equal(await dialog.getByRole("listitem").count(), 1);
+        await dialog.getByLabel("Progress status").selectOption(type === "Meetings" ? "Not recorded" : "Assigned");
+        await dialog.getByText("No events match the search and filter.").waitFor();
+        assert.equal((await dialog.boundingBox()).height, attendanceSize.height);
         await close();
       }
       await layout(ui);
@@ -776,7 +819,7 @@ function contrastAudit() {
     },
   );
   await check(
-    "compact cards keep descriptions expandable, actions beside each other and all controls available across responsive themes",
+    "event cards and their overlays keep fixed dimensions across responsive themes",
     async () => {
       const e = backendEnvironment();
       e.context.executeHubCommand("saveSkillRequirements", {
@@ -816,6 +859,8 @@ function contrastAudit() {
         url: "https://example.com/very/long/evidence/path/that/remains/fully/accessible",
         newId: "compact-proof",
       });
+      const [meetingColumns, meeting] = e.sheets.Meet.rows;
+      meeting[meetingColumns.indexOf("Invited/Assigned")] += "\nMember\nUnlinked historical attendee";
       const scope = await browser.newContext({
         viewport: { width: 1440, height: 1000 },
       });
@@ -836,6 +881,8 @@ function contrastAudit() {
           await ui.waitForTimeout(250);
           for (const width of [1440, 768, 390, 320]) {
             await ui.setViewportSize({ width, height: 1000 });
+            let cardSize;
+            let overlaySize;
             for (const [type, tab] of [
               ["Skill", "Skills"],
               ["Task", "Tasks"],
@@ -843,14 +890,22 @@ function contrastAudit() {
               ["Learning", "Learning"],
             ]) {
               await nav(ui, tab);
+              if (type === "Task")
+                await ui.getByRole("button", { name: "Cards", exact: true }).click();
               const title = type === "Skill" ? "Python" : "Compact " + type;
               const card = ui.locator(".event-card").filter({
                 has: ui.getByRole("heading", { name: title, exact: true }),
               });
               await card.waitFor();
+              assert.equal(await card.locator(".assignment-scan").count(), 1);
               await layout(ui);
               assert.deepEqual(await ui.evaluate(contrastAudit), []);
               const size = await card.boundingBox();
+              const dimensions = [Math.round(size.width), Math.round(size.height)];
+              cardSize ||= dimensions;
+              assert.equal(dimensions[0], cardSize[0], `${type} card width at ${width}px`);
+              if (type === "Task") assert.ok(dimensions[1] < cardSize[1]);
+              else assert.equal(dimensions[1], cardSize[1], `${type} card height at ${width}px`);
               measurements.push({
                 type,
                 theme,
@@ -863,6 +918,11 @@ function contrastAudit() {
                 ),
                 "Card contents must fit its width",
               );
+              const cardOverflow = await card.evaluate((node) => ({
+                content: node.scrollHeight, viewport: node.clientHeight, overflowY: getComputedStyle(node).overflowY,
+              }));
+              assert.ok(cardOverflow.overflowY === "clip" && cardOverflow.content <= cardOverflow.viewport + 1,
+                `${type} card at ${width}px fits without scrolling: ${JSON.stringify(cardOverflow)}`);
               if (type !== "Skill") {
                 await card
                   .getByRole("button", { name: "Edit " + title, exact: true })
@@ -876,32 +936,30 @@ function contrastAudit() {
                     exact: true,
                   })
                   .waitFor();
-                if (type === "Task") {
-                  await card.getByRole("button", { name: "Preview description for " + title }).click();
-                  const overlay = ui.getByRole("dialog");
-                  assert.equal(await overlay.locator(".markdown-content").innerText(), description);
+                await card.getByRole("button", { name: "Preview description for " + title }).click();
+                const overlay = ui.getByRole("dialog");
+                assert.equal(await overlay.locator(type === "Task" ? ".markdown-content" : ".event-description-content").innerText(), description);
+                const { width: overlayWidth, height: overlayHeight } = await overlay.boundingBox();
+                overlaySize ||= [overlayWidth, overlayHeight];
+                assert.deepEqual([overlayWidth, overlayHeight], overlaySize);
+                await overlay.getByRole("button", { name: "Close dialog" }).click();
+                assert.equal((await card.boundingBox()).height, size.height);
+                if (type === "Meet" && [1440, 320].includes(width)) {
+                  await card.getByRole("button", { name: "View attendance progress for " + title }).click();
+                  const list = overlay.getByRole("list", { name: "Attendance results" });
+                  const positions = await list.getByRole("listitem").evaluateAll((rows) =>
+                    rows.map((row) => [row.offsetHeight, ...[...row.children].map((child) => [
+                      child.offsetLeft, child.offsetWidth,
+                    ])]),
+                  );
+                  assert.equal(positions.length, 3);
+                  positions.forEach((row) => assert.deepEqual(row, positions[0]));
+                  await overlay.getByLabel("Attendee status").selectOption("Not linked");
+                  await list.getByText("Unlinked historical attendee", { exact: true }).waitFor();
+                  await list.getByText("Unknown", { exact: true }).waitFor();
+                  await overlay.getByLabel("Attendee status").selectOption("Not recorded");
+                  assert.equal(await list.getByRole("listitem").count(), 2);
                   await overlay.getByRole("button", { name: "Close dialog" }).click();
-                } else {
-                const more = card.getByRole("button", {
-                  name: "Read more about " + title,
-                  exact: true,
-                });
-                await more.waitFor();
-                await more.click();
-                assert.ok(
-                  (await card.boundingBox()).height > size.height + 50,
-                  "Expanded descriptions reveal the full content",
-                );
-                assert.equal(
-                  await card.locator(".description").innerText(),
-                  description,
-                );
-                await card
-                  .getByRole("button", {
-                    name: "Show less about " + title,
-                    exact: true,
-                  })
-                  .click();
                 }
               }
               if (type === "Task") {
@@ -915,13 +973,15 @@ function contrastAudit() {
                   })
                   .boundingBox();
                 assert.ok(
-                  Math.abs(move.y - add.y) <= 2,
+                  Math.abs(move.y + move.height / 2 - add.y - add.height / 2) <= 2,
                   `Task status and evidence shortcut share a row: ${theme}/${width}, move=${JSON.stringify(move)}, add=${JSON.stringify(add)}`,
                 );
-                const evidence = card.getByRole("link", {
+                await card.getByRole("button", { name: "View attachments and links", exact: true }).click();
+                const resources = ui.getByRole("dialog");
+                const evidence = resources.getByRole("link", {
                   name: /very\/long\/evidence/,
                 });
-                const remove = card.getByRole("button", {
+                const remove = resources.getByRole("button", {
                   name: /^Remove evidence link/,
                 });
                 assert.ok(
@@ -931,6 +991,7 @@ function contrastAudit() {
                   ) < 10,
                   "Evidence removal stays beside the URL",
                 );
+                await resources.getByRole("button", { name: "Close dialog" }).click();
               }
               if (type === "Learning" && width >= 390) {
                 const completion = await card
@@ -1307,7 +1368,7 @@ function contrastAudit() {
     },
   );
   await check(
-    "task assignee previews expand without writes and five subteams remain in a scrollable hierarchy row",
+    "assignee overlays keep cards compact and five subteams remain in a scrollable hierarchy row",
     async () => {
       const e = backendEnvironment();
       const assignees = [
@@ -1315,6 +1376,8 @@ function contrastAudit() {
         "د. ليلى عبد الرحمن مصطفى",
         "Youssef Hassan Elnaggar",
         "Nada Mahmoud Abdelrahman",
+        "Hassan Ali Abdelrahman El-Sayed",
+        "Khadija Ahmed Hassan Mohamed",
       ];
       assignees.forEach((name, index) =>
         e.sheets.Team.appendRow([
@@ -1348,7 +1411,7 @@ function contrastAudit() {
         ["Subteam ID", "Member ID", "Role", "Active"],
         ...subteams.map((_, index) => [
           "rail-" + (index + 1),
-          String(index < assignees.length ? index + 3 : 3),
+          String(index === subteams.length - 1 ? 3 : index + 3),
           "Leader",
           true,
         ]),
@@ -1361,7 +1424,7 @@ function contrastAudit() {
       ]);
       e.context.executeHubCommand("saveTask", {
         title: "Assignee preview more",
-        members: ["3", "4", "5", "6"],
+        members: ["3", "4", "5", "6", "7", "8"],
         newId: "assignee-preview-more",
         status: "Pending",
       });
@@ -1449,91 +1512,39 @@ function contrastAudit() {
                 });
                 await region.waitFor();
                 if (title === "Assignee preview more") {
-                  const captureAssignees =
-                    theme === "light" &&
-                    view === "Cards" &&
-                    (width === 1440 || width === 390);
-                  const more = region.getByRole("button", {
-                    name: "Show more assignees for " + title,
-                    exact: true,
-                  });
-                  assert.equal(await more.getAttribute("aria-expanded"), "false");
-                  const controlledList = await more.getAttribute("aria-controls");
-                  assert.ok(controlledList);
-                  assert.equal(
-                    await ui.evaluate(
-                      (id) => !!document.getElementById(id),
-                      controlledList,
-                    ),
-                    true,
+                  const list = region.getByRole("list", { name: "Assignee preview for " + title });
+                  const items = list.getByRole("listitem");
+                  assert.deepEqual(await items.evaluateAll((rows) => rows.map((row) => row.title)), previewNames);
+                  const previewPositions = await items.evaluateAll((rows) =>
+                    rows.map((row) => [row.offsetLeft, row.offsetTop, row.offsetHeight]),
                   );
+                  assert.equal(previewPositions.length, 3);
+                  previewPositions.forEach(([left, top, height], index) => {
+                    assert.equal(left, previewPositions[0][0]);
+                    assert.equal(height, previewPositions[0][2]);
+                    if (index) assert.ok(top > previewPositions[index - 1][1]);
+                  });
                   const beforeWrites = writes.length;
                   const beforeStatuses = taskStatuses();
-                  const collapsed = await region
-                    .getByRole("listitem")
-                    .allTextContents();
-                  assert.equal(collapsed.length, 3);
-                  previewNames.forEach((name, index) =>
-                    assert.ok(
-                      collapsed[index].includes(name),
-                      "Collapsed assignee " +
-                        (index + 1) +
-                        " keeps the full name",
-                    ),
-                  );
-                  if (captureAssignees)
-                    await card.screenshot({
-                      path: path.join(
-                        out,
-                        "task-assignees-collapsed-" +
-                          (width === 1440 ? "desktop" : "mobile") +
-                          ".png",
-                      ),
-                    });
-                  await more.click();
-                  const fewer = region.getByRole("button", {
-                    name: "Show fewer assignees for " + title,
-                    exact: true,
+                  const size = await card.boundingBox();
+                  assert.ok(await card.evaluate((node) => node.scrollHeight <= node.clientHeight + 1));
+                  await region.getByRole("button", { name: "View assignees for " + title }).click();
+                  const dialog = ui.getByRole("dialog");
+                  const results = dialog.getByRole("listitem");
+                  const rows = await results.evaluateAll((items) => items.map((item) => ({
+                    name: item.querySelector("strong").title,
+                    y: item.offsetTop,
+                    height: item.offsetHeight,
+                  })));
+                  assert.deepEqual(rows.map((row) => row.name), allNames);
+                  rows.forEach((row, index) => {
+                    assert.equal(row.height, rows[0].height);
+                    if (index) assert.ok(row.y > rows[index - 1].y);
                   });
-                  assert.equal(
-                    await fewer.getAttribute("aria-expanded"),
-                    "true",
-                  );
-                  assert.equal(
-                    await fewer.getAttribute("aria-controls"),
-                    controlledList,
-                  );
-                  const expanded = await region
-                    .getByRole("listitem")
-                    .allTextContents();
-                  assert.equal(expanded.length, allNames.length);
-                  allNames.forEach((name, index) =>
-                    assert.ok(
-                      expanded[index].includes(name),
-                      "Expanded assignee " +
-                        (index + 1) +
-                        " keeps the full name",
-                    ),
-                  );
-                  if (captureAssignees)
-                    await card.screenshot({
-                      path: path.join(
-                        out,
-                        "task-assignees-expanded-" +
-                          (width === 1440 ? "desktop" : "mobile") +
-                          ".png",
-                      ),
-                    });
-                  await fewer.click();
-                  assert.equal(
-                    await more.getAttribute("aria-expanded"),
-                    "false",
-                  );
-                  assert.equal(
-                    (await region.getByRole("listitem").allTextContents())
-                      .length,
-                    3,
-                  );
+                  await dialog.getByLabel("Search assignees").fill(allNames.at(-1));
+                  assert.equal(await results.count(), 1);
+                  await dialog.getByRole("button", { name: "Close dialog" }).click();
+                  assert.equal(Math.round((await card.boundingBox()).height), Math.round(size.height));
                   assert.equal(writes.length, beforeWrites);
                   assert.deepEqual(taskStatuses(), beforeStatuses);
                 } else if (title === "Assignee preview three") {
@@ -1543,13 +1554,6 @@ function contrastAudit() {
                   assert.equal(items.length, 3);
                   previewNames.forEach((name, index) =>
                     assert.ok(items[index].includes(name)),
-                  );
-                  assert.equal(
-                    await region.getByRole("button", {
-                      name: "Show more assignees for " + title,
-                      exact: true,
-                    }).count(),
-                    0,
                   );
                 } else {
                   await region
@@ -1696,20 +1700,13 @@ function contrastAudit() {
           name: "Task assignees for Assignee preview more",
           exact: true,
         });
-        const memberMore = memberRegion.getByRole("button", {
-          name: "Show more assignees for Assignee preview more",
-          exact: true,
-        });
         const memberStatuses = taskStatuses();
         const memberWrites = writes.length;
-        await memberMore.click();
-        const memberExpanded = await memberRegion
-          .getByRole("listitem")
-          .allTextContents();
-        assert.equal(memberExpanded.length, assignees.length);
-        assignees.forEach((name, index) =>
-          assert.ok(memberExpanded[index].includes(name)),
-        );
+        await memberRegion.getByRole("button", { name: "View assignees for Assignee preview more" }).click();
+        const memberPanel = ui.getByRole("dialog");
+        assert.deepEqual(await memberPanel.getByRole("listitem").evaluateAll((rows) =>
+          rows.map((row) => row.querySelector("strong").title)), assignees);
+        await memberPanel.getByRole("button", { name: "Close dialog" }).click();
         assert.equal(await memberCard.getAttribute("draggable"), "false");
         assert.equal(
           await memberCard.getByRole("button", {
@@ -2237,14 +2234,16 @@ function contrastAudit() {
         const pending = await page.evaluate(() => LocalHub.load());
         assert.equal(M.progress(pending, member).completed, baseline);
         if (type === "Learning") {
-          const downloadPending = page.waitForEvent("download");
-          await card
-            .getByRole("link", { name: "certificate.pdf", exact: true })
-            .click();
-          const download = await downloadPending;
+          await card.getByRole("button", { name: "Submission details", exact: true }).click();
+          const details = page.getByRole("dialog");
+          const [download] = await Promise.all([
+            page.waitForEvent("download"),
+            details.getByRole("link", { name: "certificate.pdf", exact: true }).click(),
+          ]);
           const artifact = path.join(out, "course-evidence.pdf");
           await download.saveAs(artifact);
           assert.deepEqual(fs.readFileSync(artifact), evidenceBytes);
+          await details.getByRole("button", { name: "Close dialog" }).click();
           await page.screenshot({
             path: path.join(out, "course-pending-desktop.png"),
             fullPage: true,
@@ -2328,9 +2327,11 @@ function contrastAudit() {
         await page
           .getByLabel("Local preview account")
           .selectOption(member.Mail);
-        await card
+        await card.getByRole("button", { name: "Reviewer feedback", exact: true }).click();
+        await page.getByRole("dialog")
           .getByText("Please provide a clearer record", { exact: false })
           .waitFor();
+        await page.getByRole("dialog").getByRole("button", { name: "Close dialog" }).click();
         await open();
         await submitReview(page, type);
         await page.getByLabel("Local preview account").selectOption(admin.Mail);
@@ -2973,7 +2974,7 @@ function contrastAudit() {
     },
   );
   await check(
-    "task evidence is inline, course files are optional, and members join meetings without editing settings",
+    "task evidence overlays, optional course files, and member meeting links work",
     async () => {
       const scope = await browser.newContext({
         viewport: { width: 1440, height: 1000 },
@@ -3028,12 +3029,14 @@ function contrastAudit() {
         await task
           .getByRole("button", { name: "Save link", exact: true })
           .click();
+        await task.getByRole("button", { name: "View attachments and links", exact: true }).click();
         await task
           .getByRole("link", {
             name: "https://example.com/task-issue",
             exact: true,
           })
           .waitFor();
+        await ui.getByRole("dialog").getByRole("button", { name: "Close dialog" }).click();
         assert.equal(await ui.getByRole("dialog").count(), 0);
         assert.equal(
           await task.getByRole("button", { name: /^Edit / }).count(),
@@ -3198,6 +3201,42 @@ function contrastAudit() {
       }
     },
   );
+  await check("members can submit attendance without the optional file after Drive rejects it", async () => {
+    const e = backendEnvironment();
+    e.context.executeHubCommand("saveEvent", {
+      type: "Meet", title: "Drive recovery meeting", newId: "drive-recovery",
+      date: "2026-12-07", members: ["2"], loggingEnabled: true,
+    });
+    e.setEmail("member@example.com");
+    e.context.DriveApp.createFolder = () => { throw new Error("تم تجاوز الحد: Drive."); };
+    const scope = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ui = await scope.newPage();
+    try {
+      await wireProductionRpc(ui, (name, args) => JSON.parse(JSON.stringify(e.context[name](...args))));
+      await ui.goto(url + "/Index.html");
+      await ui.getByRole("heading", { name: "Welcome, Member" }).waitFor();
+      await nav(ui, "Meetings");
+      await ui.getByRole("button", { name: "Log attendance", exact: true }).click();
+      const dialog = ui.getByRole("dialog");
+      await dialog.locator('input[type="file"]').setInputFiles({
+        name: "attendance.pdf", mimeType: "application/pdf", buffer: evidenceBytes,
+      });
+      await dialog.getByText("Ready: attendance.pdf", { exact: true }).waitFor();
+      await submitReview(ui, "Meet");
+      await openSyncErrors(ui);
+      const errors = ui.getByRole("region", { name: "Unsaved changes" });
+      await errors.getByText(/Google Drive could not save the evidence file/).waitFor();
+      assert.equal(e.context.getTeamData().completions.length, 0);
+      await errors.getByRole("button", { name: "Submit without file", exact: true }).click();
+      await ui.getByRole("button", { name: /^Sync status:/ }).waitFor({ state: "hidden" });
+      const [saved] = e.context.getTeamData().completions;
+      assert.equal(saved.Status, "Pending");
+      assert.equal(saved["Evidence Filename"], "");
+      await ui.locator(".event-card .event-status").getByText("Pending review", { exact: true }).waitFor();
+    } finally {
+      await scope.close();
+    }
+  });
   await check(
     "all actions respond immediately while task moves, URL evidence, learning submissions and reviews save in the background",
     async () => {
@@ -3331,6 +3370,7 @@ function contrastAudit() {
         await task
           .getByRole("button", { name: "Save link", exact: true })
           .click();
+        await task.getByRole("button", { name: "View attachments and links", exact: true }).click();
         await task
           .getByRole("link", {
             name: "https://example.com/realtime-proof",
@@ -3345,10 +3385,12 @@ function contrastAudit() {
             exact: true,
           })
           .waitFor({ state: "hidden" });
+        await ui.getByRole("dialog").getByRole("button", { name: "Close dialog" }).click();
         await openSyncErrors(ui);
         await ui
           .getByRole("button", { name: "Retry update", exact: true })
           .click();
+        await task.getByRole("button", { name: "View attachments and links", exact: true }).click();
         await task
           .getByRole("link", {
             name: "https://example.com/realtime-proof",
@@ -3357,6 +3399,7 @@ function contrastAudit() {
           .waitFor({ timeout: 1500 });
         await ui.waitForTimeout(100);
         release();
+        await ui.getByRole("dialog").getByRole("button", { name: "Close dialog" }).click();
         await nav(ui, "Learning");
         const course = ui.locator(".event-card").filter({
           has: ui.getByRole("heading", {

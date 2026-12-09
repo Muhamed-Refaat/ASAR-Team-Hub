@@ -72,6 +72,7 @@ const HubModel = (() => {
   };
   const REVIEW_TYPES = ["Learning", "Meet"];
   const COMPLETION_STATES = ["Uncompleted", "Pending", "Completed"];
+  const EVIDENCE_UPLOAD_FAILURE = "Google Drive could not save the evidence file.";
   const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
   const TASK_ATTACHMENT_FORMATS = {
     pdf: ["application/pdf", "JVBERi0"],
@@ -1799,6 +1800,7 @@ const HubModel = (() => {
     EVENT_COLUMNS,
     REVIEW_TYPES,
     COMPLETION_STATES,
+    EVIDENCE_UPLOAD_FAILURE,
     MAX_EVIDENCE_BYTES,
     TASK_ATTACHMENT_ACCEPT,
     completionStatus,

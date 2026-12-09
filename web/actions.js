@@ -165,9 +165,14 @@ const HubActions = (() => {
         } catch (error) {
           job.state = job.replacedBy ? "superseded" : "failed";
           job.error = error.message || String(error);
+          job.canSubmitWithoutFile =
+            job.action === "completeEvent" && !!job.payload.upload &&
+            job.error.includes(model.EVIDENCE_UPLOAD_FAILURE);
           if (job.owner === owner() && job.state === "failed")
             onNotice?.(
-              `Couldn’t save “${job.title}”. Open the sync indicator beside Refresh to retry.`,
+              job.canSubmitWithoutFile
+                ? "Drive couldn’t save the evidence. Open the sync indicator to retry or submit without the file."
+                : `Couldn’t save “${job.title}”. Open the sync indicator beside Refresh to retry.`,
               "error",
             );
           emit();
@@ -245,18 +250,31 @@ const HubActions = (() => {
       dispatch(job);
       return job;
     }
-    function retry(id) {
+    function retry(id, withoutFile = false) {
       const job = jobs.find((item) => item.id === id && item.owner === owner());
       if (!job || job.state !== "failed" || job.replacedBy) return;
+      let attempt = job;
+      if (withoutFile) {
+        if (!job.canSubmitWithoutFile) return;
+        const payload = { ...job.payload };
+        delete payload.upload;
+        attempt = { ...job, payload, timestamp: now() };
+      }
       try {
-        apply(view(), job);
+        apply(view(), attempt);
       } catch (error) {
         job.error = error.message || String(error);
         emit();
         return;
       }
+      if (withoutFile) {
+        job.payload = attempt.payload;
+        job.timestamp = attempt.timestamp;
+        projections.delete(job);
+      }
       job.state = "queued";
       job.error = "";
+      job.canSubmitWithoutFile = false;
       emit();
       dispatch(job);
     }

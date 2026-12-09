@@ -829,6 +829,38 @@ test("production refuses invalid evidence before upload and removes files on fai
   assert.equal(e.locked(), false);
 });
 
+test("a Drive limit or authorization failure leaves attendance eligible for a file-free retry", () => {
+  const e = environment();
+  const key = "Meet:meet-drive-blocked";
+  e.context.executeHubCommand("saveEvent", {
+    type: "Meet", title: "Evidence upload recovery", newId: "drive-blocked",
+    date: "2026-12-07", members: ["2"], loggingEnabled: true,
+  });
+  e.setEmail("member@example.com");
+  const submission = { key, newId: "incident", commandId: "incident", evidence: "Attended" };
+  const upload = {
+    name: "attendance.pdf",
+    mimeType: "application/pdf",
+    base64: Buffer.from("%PDF-1.4\nTest evidence").toString("base64"),
+  };
+  for (const message of ["Authorization is required to call DriveApp.createFolder", "تم تجاوز الحد: Drive."]) {
+    e.context.DriveApp.createFolder = () => { throw new Error(message); };
+    assert.throws(() => e.context.executeHubCommand("completeEvent", { ...submission, upload }), {
+      message: M.EVIDENCE_UPLOAD_FAILURE + " " + message,
+    });
+    const data = e.context.getTeamData();
+    assert.equal(data.completions.length, 0);
+    assert.equal(JSON.parse(data.activity.at(-1).Details).outcome, "Failed");
+    assert.ok(JSON.parse(data.activity.at(-1).Details).error.includes(message));
+  }
+  e.context.executeHubCommand("completeEvent", submission);
+  assert.equal(e.context.executeHubCommand("completeEvent", submission).unchanged, true);
+  const [record] = e.context.getTeamData().completions;
+  assert.equal(record.Status, "Pending");
+  assert.equal(record.Evidence, "Attended");
+  assert.equal(record["Evidence File ID"], "");
+});
+
 test("production persists co-leadership and support across subteams, safely disables removed relationships, and rejects leader privilege escalation", () => {
   const e = environment();
   const structure = {

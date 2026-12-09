@@ -73,6 +73,7 @@ const HubModel = (() => {
   };
   const REVIEW_TYPES = ["Learning", "Meet"];
   const COMPLETION_STATES = ["Uncompleted", "Pending", "Completed"];
+  const EVIDENCE_UPLOAD_FAILURE = "Google Drive could not save the evidence file.";
   const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
   const TASK_ATTACHMENT_FORMATS = {
     pdf: ["application/pdf", "JVBERi0"],
@@ -1800,6 +1801,7 @@ const HubModel = (() => {
     EVENT_COLUMNS,
     REVIEW_TYPES,
     COMPLETION_STATES,
+    EVIDENCE_UPLOAD_FAILURE,
     MAX_EVIDENCE_BYTES,
     TASK_ATTACHMENT_ACCEPT,
     completionStatus,
@@ -2381,19 +2383,17 @@ function executeHubCommand(action, payload, options) {
       // The transition validates identity, eligibility, state and bytes before Drive is touched.
       let evidenceFile = null;
       let taskFile = null;
-      if (action === "completeEvent" && payload && payload.upload) {
-        const submission =
-          result.db.completions[result.db.completions.length - 1];
-        evidenceFile = saveHubEvidence_(
-          before,
-          session,
-          payload.upload,
-          submission,
-        );
-        submission["Evidence File ID"] = evidenceFile.getId();
-        submission["Evidence URL"] = evidenceFile.getUrl();
-      }
       try {
+        if (action === "completeEvent" && payload?.upload) {
+          const submission = result.db.completions[result.db.completions.length - 1];
+          try {
+            evidenceFile = saveHubEvidence_(before, session, payload.upload, submission);
+            submission["Evidence File ID"] = evidenceFile.getId();
+            submission["Evidence URL"] = evidenceFile.getUrl();
+          } catch (error) {
+            throw new Error(`${HubModel.EVIDENCE_UPLOAD_FAILURE} ${error.message || error}`);
+          }
+        }
         if (action === "addTaskAttachment") {
           const event = HubModel.eventByKey(result.db, payload.key);
           const files = event.attachments;
@@ -2557,7 +2557,11 @@ function saveHubEvidence_(db, session, upload, submission) {
       });
     return file;
   } catch (error) {
-    file.setTrashed(true);
+    try {
+      file.setTrashed(true);
+    } catch (_) {
+      /* Keep the sharing failure available if Drive also blocks cleanup. */
+    }
     throw new Error(
       "Could not share evidence with the admins. Nothing was submitted. " +
         error.message,
