@@ -119,6 +119,17 @@ const LocalHub = (() => {
       row["Evidence File ID"] = "local-" + row["Submission ID"];
       row["Evidence URL"] = "local-evidence:" + row["Submission ID"];
     }
+    if (!result.unchanged && action === "addTaskAttachment") {
+      const event = HubModel.eventByKey(result.db, payload.key);
+      const files = event.attachments;
+      const file = files[files.length - 1];
+      const bytes = Uint8Array.from(atob(payload.upload.base64), (c) => c.charCodeAt(0));
+      file.fileId = "local-" + file.id;
+      attachments.set(file.id, URL.createObjectURL(new Blob([bytes], {
+        type: file.mimeType === "text/markdown" ? "text/plain" : file.mimeType,
+      })));
+      event.row["Task Attachments"] = JSON.stringify(files);
+    }
     db = result.db;
     return { success: true, data: snapshot(), unchanged: result.unchanged };
   }

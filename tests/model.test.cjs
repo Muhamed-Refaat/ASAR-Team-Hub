@@ -172,8 +172,8 @@ test("all active event types: eligible denominators, own completion, deduplicati
     status: "Completed",
   });
   assert.equal(db.completions.length, 3);
-  assert.equal(M.progress(db, db.team[1]).completed, 4);
-  assert.equal(M.progress(db, db.team[0]).completed, 1);
+  assert.equal(M.progress(db, db.team[1]).completed, 3);
+  assert.equal(M.progress(db, db.team[0]).completed, 0);
   assert.equal(
     db.activity.filter((r) => r.Action === "completeEvent").length,
     3,
@@ -244,17 +244,20 @@ test("completion enforces eligibility and inclusive end-of-day deadlines; admins
   db = apply(db, "member@example.com", "completeEvent", { key });
   assert.equal(db.completions[0]["Event Name"], "Meet renamed");
 });
-test("task completion follows shared board status and rejects individual completion forms", () => {
+test("assignees toggle only their own task completion independently of the board", () => {
   let db = create(base(), "Task");
   const key = M.events(db)[0].key;
   assert.throws(
     () => apply(db, "member@example.com", "completeEvent", { key }),
-    /Kanban board/,
+    /personal completion toggle/,
   );
   db = apply(db, "head@example.com", "moveTask", { key, status: "Completed" });
+  assert.equal(M.events(db)[0].totalCompleted, 0);
+  assert.throws(() => apply(db, "leader@example.com", "setTaskCompletion", { key, completed: true }), /Only task assignees/);
+  db = apply(db, "member@example.com", "setTaskCompletion", { key, completed: true, memberId: "1" });
   assert.equal(M.progress(db, db.team[1]).byType.Task.completed, 1);
-  assert.equal(M.progress(db, db.team[0]).byType.Task.completed, 1);
-  assert.equal(db.completions.length, 0);
+  assert.equal(M.progress(db, db.team[0]).byType.Task.completed, 0);
+  assert.equal(db.completions.length, 1);
   assert.equal(
     M.transition(
       db,
@@ -265,14 +268,13 @@ test("task completion follows shared board status and rejects individual complet
     ).unchanged,
     true,
   );
-  db.completions.push({
-    "Event ID": key,
-    "Member ID": "2",
-    Status: "Completed",
-  });
   db = apply(db, "head@example.com", "moveTask", { key, status: "InProgress" });
-  assert.equal(M.events(db)[0].totalCompleted, 0);
+  assert.equal(M.events(db)[0].totalCompleted, 1);
   assert.equal(db.completions.length, 1);
+  db = apply(db, "head@example.com", "setTaskCompletion", { key, completed: true });
+  db = apply(db, "member@example.com", "setTaskCompletion", { key, completed: false });
+  assert.deepEqual([...M.events(db)[0].completed], ["1"]);
+  assert.equal(db.tasks[0].Status, "InProgress");
   assert.throws(
     () =>
       apply(db, "head@example.com", "saveEvent", {
@@ -286,10 +288,10 @@ test("task completion follows shared board status and rejects individual complet
 test("archive/restore updates eligible denominators without erasing completion records", () => {
   let db = create(base(), "Task");
   const key = M.events(db)[0].key;
-  db = apply(db, "head@example.com", "moveTask", { key, status: "Completed" });
+  db = apply(db, "member@example.com", "setTaskCompletion", { key, completed: true });
   db = apply(db, "head@example.com", "archiveEvent", { key, archived: true });
   assert.equal(M.progress(db, db.team[1]).total, 0);
-  assert.equal(db.completions.length, 0);
+  assert.equal(db.completions.length, 1);
   db = apply(db, "head@example.com", "archiveEvent", { key, archived: false });
   assert.equal(M.progress(db, db.team[1]).completed, 1);
 });
@@ -733,7 +735,7 @@ test("task board moves require admin rights and preserve the task's assignments 
   });
   db = apply(db, "head@example.com", "moveTask", { key, status: "Blocked" });
   assert.equal(db.completions.length, 1);
-  assert.equal(M.events(db)[0].completed.has("2"), false);
+  assert.equal(M.events(db)[0].completed.has("2"), true);
   assert.throws(
     () => apply(db, "head@example.com", "moveTask", { key, status: "Invalid" }),
     /valid task status/,

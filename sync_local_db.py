@@ -37,8 +37,8 @@ def upgrade(wb):
                     existing[column] = last
     for name, columns in {
         'Team': ['Role', 'Reports To', 'Department', 'Aliases', 'Knowledge', 'Skills', 'Active'],
-        'Task': ['Event ID', 'Due to Date', 'Evidence Links', 'Deleted'],
-        'Meet': ['Event ID', 'Invited/Assigned', 'Due to Date', 'Archived', 'Logging Enabled', 'Deleted'],
+        'Task': ['Event ID', 'Due to Date', 'Evidence Links', 'Task Attachments', 'Deleted'],
+        'Meet': ['Event ID', 'Invited/Assigned', 'Due to Date', 'Archived', 'Logging Enabled', 'Deleted', 'Meeting Time', 'Obligation', 'Optional Attendees'],
         'Exam': ['Event ID', 'Invited/Assigned', 'Due to Date', 'Description', 'Archived'],
         'Learning': ['Event ID', 'Invited/Assigned', 'Due to Date', 'Description', 'Archived', 'Deleted'],
         'Log': ['Source ID', 'Archived', 'Deleted'],
@@ -120,6 +120,8 @@ def serialize(value):
         return value.isoformat(sep=' ', timespec='seconds') if value.time() != dt.time() else value.date().isoformat()
     if isinstance(value, dt.date):
         return value.isoformat()
+    if isinstance(value, dt.time):
+        return value.isoformat(timespec='minutes')
     if value is None:
         return ''
     if isinstance(value, bool):

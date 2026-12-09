@@ -178,6 +178,22 @@ test("rapid task moves skip obsolete queued statuses while preserving the latest
   assert.equal(h.data().tasks[0].Status, "Pending");
   assert.equal(h.data().activity.length, 2);
 });
+test("a failed personal task toggle cannot overwrite the assignee's newer choice", async () => {
+  const h = harness();
+  const key = "Task:task-1";
+  const earlier = h.actions.mutate("setTaskCompletion", { key, completed: true });
+  await tick();
+  h.actions.mutate("setTaskCompletion", { key, completed: false });
+  h.requests.shift().reject(new Error("First write failed"));
+  await tick();
+  assert.equal(h.jobs()[0].state, "superseded");
+  h.succeed();
+  await tick();
+  h.actions.retry(earlier.id);
+  await tick();
+  assert.equal(h.requests.length, 0);
+  assert.equal(M.eventByKey(h.data(), key).completed.has("1"), false);
+});
 
 test("learning submits immediately as Pending, preserves attachments for retry and does not count as approved progress", async () => {
   const h = harness();

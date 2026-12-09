@@ -59,6 +59,29 @@ const HubTelegram = (() => {
       ? `${Number(match[3])} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(match[2]) - 1]} ${match[1]} (Cairo)`
       : clean(value);
   }
+  function cairoNow() {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Africa/Cairo", year: "numeric", month: "2-digit",
+      day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  }
+  function meetingPhase(event, now) {
+    const date = now.slice(0, 10);
+    if (!event.meetingDate) return "unscheduled";
+    if (event.meetingDate > date) return "upcoming";
+    if (event.meetingDate < date) return "past";
+    return event.meetingTime && event.meetingTime <= now.slice(11, 16)
+      ? "started" : "today";
+  }
+  function announcementState(model, event, now) {
+    if (event.type === "Task") return model.status(event.row.Status);
+    if (event.type === "Meet") return [
+      meetingPhase(event, now || cairoNow()), event.meetingDate, event.meetingTime,
+      event.obligation, event.loggingEnabled,
+    ].join("|");
+    return "course";
+  }
   function details(row) {
     try {
       const value = JSON.parse(row.Details || "{}");
@@ -94,13 +117,26 @@ const HubTelegram = (() => {
       }),
     );
   }
+  function currentDelivery(delivery, state) {
+    if (!delivery) return null;
+    if (delivery.state) return delivery.state === state ? delivery : null;
+    const text = delivery.text || "";
+    const taskStatus = /^.+ Status: (Backlog|Pending|In progress|Blocked|Completed)$/m.exec(text)?.[1];
+    if (taskStatus) return taskStatus.replace("In progress", "InProgress") === state ? delivery : null;
+    const meetingDate = /^.+ Meeting date: (.+)$/m.exec(text)?.[1];
+    if (meetingDate) {
+      const [phase, date, time] = state.split("|");
+      return phase === "upcoming" && !time && meetingDate === dateLabel(date) ? delivery : null;
+    }
+    return delivery;
+  }
   function url(value) {
     let text = clean(value);
     if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/|$)/i.test(text))
       text = "https://" + text;
     return /^https?:\/\/[^\s<>"']+$/i.test(text) ? text : "";
   }
-  function preview(model, db, key, hubUrl) {
+  function preview(model, db, key, hubUrl, now = cairoNow()) {
     const creation = creations(db).get(key);
     const event = model.eventByKey(db, key);
     if (
@@ -113,6 +149,12 @@ const HubTelegram = (() => {
       );
     if (event.archived)
       throw new Error("Restore this event before announcing it.");
+    const state = announcementState(model, event, now);
+    const updatedTask = (db.activity || []).some((row) => {
+      const item = details(row);
+      return item.event === key && item.outcome === "Succeeded" &&
+        (row.Action === "moveTask" || row.Action === "saveTask" && item.created === false);
+    });
     let text = "";
     const styles = [];
     const add = (value, type) => {
@@ -128,8 +170,20 @@ const HubTelegram = (() => {
     };
     add(
       {
-        Task: "📌 NEW TASK",
-        Meet: "📅 NEW MEETING",
+        Task: {
+          Backlog: updatedTask ? "📌 TASK IN BACKLOG" : "📌 NEW TASK",
+          Pending: updatedTask ? "📌 TASK PENDING" : "📌 NEW TASK",
+          InProgress: "🔵 TASK IN PROGRESS",
+          Blocked: "🔴 TASK BLOCKED",
+          Completed: "✅ TASK COMPLETED",
+        }[state],
+        Meet: {
+          upcoming: "📅 UPCOMING MEETING",
+          today: "📅 MEETING TODAY",
+          started: "📅 MEETING STARTED",
+          past: "📋 PAST MEETING",
+          unscheduled: "📅 MEETING TO BE SCHEDULED",
+        }[meetingPhase(event, now)],
         Learning: "🎓 NEW COURSE",
       }[event.type],
       "bold",
@@ -139,8 +193,15 @@ const HubTelegram = (() => {
     add("\n\n");
     add(clip(event.title, 240), "bold");
     add("\n\n");
-    if (event.meetingDate)
-      line("🗓️", "Meeting date", dateLabel(event.meetingDate));
+    if (event.meetingDate) {
+      const date = dateLabel(event.meetingDate);
+      line("🗓️", "Meeting date", event.meetingTime
+        ? date.replace(" (Cairo)", ` at ${event.meetingTime} (Cairo)`) : date);
+    }
+    if (event.type === "Meet") {
+      line("👥", "Meeting obligation", event.obligation);
+      line("📝", "Attendance logging", event.loggingEnabled ? "Open" : "Closed");
+    }
     if (event.due) line("⏳", "Due", dateLabel(event.due));
     if (event.type === "Task") {
       const status = model.status(event.row.Status);
@@ -156,7 +217,8 @@ const HubTelegram = (() => {
         status.replace("InProgress", "In progress"),
       );
     }
-    const names = event.eligible.map((member) => clean(member.Name));
+    const names = event.eligible.map((member) => clean(member.Name) +
+      (event.optionalMembers.has(model.memberKey(member)) ? " (optional)" : ""));
     line(
       "👥",
       "Assigned to",
@@ -188,17 +250,10 @@ const HubTelegram = (() => {
       line("👤", "Created by", clip(creator.Name, 160));
     }
     add("\n");
-    add(
-      {
-        Task: "🚀 Let’s turn plans into progress.",
-        Meet: "🤝 See you there. Let’s move forward together.",
-        Learning: "🌱 Learn it. Apply it. Share what you discover.",
-      }[event.type],
-      "italic",
-    );
     return {
       key,
       type: event.type,
+      state,
       title: event.title,
       text,
       entities: styles,
@@ -209,7 +264,7 @@ const HubTelegram = (() => {
     const meta = db.telegram || {};
     let message = preview(model, db, key, meta.url || "");
     const delivery = meta.chatId
-      ? deliveries(db, meta.chatId).get(key) || null
+      ? currentDelivery(deliveries(db, meta.chatId).get(key), message.state)
       : null;
     if (
       delivery &&
@@ -234,6 +289,8 @@ const HubTelegram = (() => {
     details,
     creations,
     deliveries,
+    currentDelivery,
+    announcementState,
     preview,
     clientPreview,
     entities,

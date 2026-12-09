@@ -20,6 +20,7 @@ function create(e, type = "Task", suffix = "one") {
     status: "Pending",
     type,
     date: "2099-02-12",
+    time: "14:37",
     due: "2099-02-13",
     link: "https://meet.example.com/asar",
     loggingEnabled: true,
@@ -386,8 +387,8 @@ test("styled announcements use emoji, readable dates and exact UTF-16 formatting
     assert.ok(
       p.text.startsWith(
         {
-          Task: "📌 NEW TASK",
-          Meet: "📅 NEW MEETING",
+          Task: "📌 TASK PENDING",
+          Meet: "📅 UPCOMING MEETING",
           Learning: "🎓 NEW COURSE",
         }[type],
       ),
@@ -411,7 +412,7 @@ test("styled announcements use emoji, readable dates and exact UTF-16 formatting
           p.text.slice(item.offset, item.offset + item.length) === title,
       ),
     );
-    if (type === "Meet") assert.ok(p.text.includes("12 Feb 2099 (Cairo)"));
+    if (type === "Meet") assert.ok(p.text.includes("12 Feb 2099 at 14:37 (Cairo)"));
     confirm(e, key);
     e.context.hubTelegramWorker_();
     assert.equal(sends(e)[0].payload.parse_mode, undefined);
@@ -421,6 +422,29 @@ test("styled announcements use emoji, readable dates and exact UTF-16 formatting
       formatted,
     );
   }
+});
+
+test("Telegram previews and delivery follow current task state and Cairo meeting time", () => {
+  const e = connected();
+  const { key } = create(e);
+  const first = confirm(e, key);
+  e.context.executeHubCommand("moveTask", { key, status: "Completed" });
+  const current = e.context.getTelegramPreview(key);
+  assert.match(current.preview.text, /^✅ TASK COMPLETED/);
+  assert.notEqual(current.receipt, first.receipt);
+  assert.equal(current.canSend, true);
+  e.context.hubTelegramWorker_();
+  assert.equal(sends(e).length, 0);
+  assert.equal(delivery(e, key).status, "Cancelled");
+  confirm(e, key);
+  e.context.hubTelegramWorker_();
+  assert.match(sends(e)[0].payload.text, /^✅ TASK COMPLETED/);
+  assert.equal(e.context.getTelegramPreview(key).canSend, false);
+  const meeting = create(e, "Meet", "schedule");
+  const db = e.context.getTeamData();
+  assert.match(T.preview(M, db, meeting.key, "", "2099-02-12T14:36").text, /^📅 MEETING TODAY/);
+  assert.match(T.preview(M, db, meeting.key, "", "2099-02-12T14:37").text, /^📅 MEETING STARTED/);
+  assert.match(T.preview(M, db, meeting.key, "", "2099-02-13T00:00").text, /^📋 PAST MEETING/);
 });
 
 test("preview fragments reject unsafe, overlapping and surrogate-splitting entities and retain legacy plain messages", () => {

@@ -23,6 +23,8 @@
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/apexcharts@4.5.0/dist/apexcharts.min.js"></script>
     <script src="https://unpkg.com/docx@9.5.1/dist/index.iife.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@18.4.1/lib/marked.umd.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js"></script>
     <style>
       .reference-toolbar {
   margin-bottom: 24px;
@@ -155,9 +157,30 @@
   margin-bottom: 24px;
   border-top: 3px solid var(--accent);
 }
-.review-queue h2 {
-  margin: 6px 0;
-  font-size: 20px;
+.review-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 32px;
+  list-style: none;
+}
+.review-summary::-webkit-details-marker {
+  display: none;
+}
+.review-summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+details[open] > .review-summary::before {
+  transform: rotate(45deg);
+}
+.review-summary .badge {
+  margin-inline-start: auto;
 }
 .review-list {
   margin-top: 16px;
@@ -228,10 +251,6 @@
   overflow-wrap: anywhere;
 }
 .event-review-action {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
   padding: 8px;
   margin: 0;
   border: 1px solid var(--accent);
@@ -983,6 +1002,39 @@ svg {
   border-color: var(--success);
   box-shadow: inset 4px 0 var(--success);
 }
+.event-card.meeting-mandatory,
+.event-card.meeting-mandatory:is(:hover, .completed:hover) {
+  border-color: var(--warning);
+  border-inline-start-width: 4px;
+}
+.event-card.meeting-optional,
+.event-card.meeting-optional:is(:hover, .completed:hover) {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  border-inline-start-width: 3px;
+}
+.event-card:is(.meeting-mandatory, .meeting-optional).completed {
+  box-shadow: inset 0 2px var(--success);
+}
+.badge.meeting-obligation.mandatory {
+  color: var(--warning);
+  border: 1px solid currentColor;
+  background: var(--warning-bg);
+  font-weight: 800;
+}
+.badge.meeting-obligation.optional {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.event-review-action > .button {
+  margin-top: 6px;
+}
+.event-progress-summary > .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-align: start;
+  font-size: 11px;
+}
 .event-card h3 {
   font-size: 15px;
   line-height: 1.5;
@@ -1062,9 +1114,38 @@ svg {
   padding: 6px 8px;
   font-size: 11px;
 }
-.event-review-action > span {
+.markdown-content {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.markdown-content > :first-child { margin-top: 0; }
+.markdown-content > :last-child { margin-bottom: 0; }
+.markdown-content.plain { white-space: pre-wrap; }
+.markdown-content pre { white-space: pre-wrap; }
+.markdown-content th, .markdown-content td { border: 1px solid var(--border); padding: 6px; }
+.markdown-content img { max-width: 100%; }
+.progress-detail-list {
+  padding: 0;
+  list-style: none;
+}
+.progress-detail-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.progress-detail-list li > :first-child {
   flex: 1;
-  min-width: 100px;
+  overflow-wrap: anywhere;
+  min-width: 8em;
+}
+.progress-detail-list small, .task-attachment-list small {
+  display: block;
+  color: var(--muted);
 }
 .event-progress-summary {
   display: flex;
@@ -1081,6 +1162,95 @@ svg {
 }
 .task-tools {
   justify-content: space-between;
+}
+.task-assignees {
+  min-width: 0;
+}
+.task-assignee-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.task-assignee-heading .meta,
+.task-assignees > .meta {
+  font-size: 11px;
+}
+.task-assignee-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.task-assignee-toggle:hover {
+  background: var(--accent-soft);
+}
+.task-assignee-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.task-assignee-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--subtle);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.task-assignee-list bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-assignee-list small {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 9px;
+}
+.task-assignee-list .own-task-assignment { max-width: 100%; }
+.personal-task-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.personal-task-toggle[aria-checked="true"], .task-assignee-list .task-person-done {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.task-attachment-list a { max-width: 100%; overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .task-assignee-toggle {
+    min-height: 38px;
+  }
 }
 .event-card .task-evidence .button.icon-button {
   width: 28px;
@@ -1699,7 +1869,7 @@ th.sticky-col {
   color: var(--accent);
 }
 .event-card.upcoming-meeting {
-  border-top: 3px solid var(--accent);
+  border-top-width: 3px;
 }
 .board-hint {
   color: var(--muted);
@@ -1946,6 +2116,14 @@ dialog::backdrop {
   border-radius: 9px;
   padding: 8px;
 }
+.member-picker-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.member-picker-row .check-label { flex: 1; }
+.member-obligation { max-width: 115px; font-size: 12px; }
 .check-label {
   display: flex;
   align-items: center;
@@ -3182,14 +3360,37 @@ tbody tr:not(.selected):hover td {
 .subteam-grid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min(300px, 100%), 1fr);
   align-items: start;
   gap: 26px;
-  padding-top: 26px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) var(--subtle);
+  padding: 26px 2px 16px;
   border-top: 1px solid var(--border);
+}
+.subteam-grid:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.subteam-scroll-hint {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11px;
 }
 .subteam-card {
   position: relative;
+  min-width: 0;
+  scroll-snap-align: start;
   border: 1px solid var(--border);
   border-top: 3px solid var(--team-accent);
   border-radius: 18px;
@@ -3254,6 +3455,7 @@ tbody tr:not(.selected):hover td {
   line-height: 1.4;
   margin-top: 5px;
   letter-spacing: -0.5px;
+  overflow-wrap: anywhere;
 }
 .subteam-emblem {
   display: grid;
@@ -3407,9 +3609,6 @@ tbody tr:not(.selected):hover td {
   flex-basis: 100%;
 }
 @media (max-width: 1100px) {
-  .subteam-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .subteam-setting {
     grid-template-columns: 1fr 1fr;
   }
@@ -3440,9 +3639,6 @@ tbody tr:not(.selected):hover td {
   .my-team-strip > .row {
     max-width: 100%;
     justify-content: flex-start;
-  }
-  .subteam-grid {
-    grid-template-columns: 1fr;
   }
   .unassigned-people {
     grid-template-columns: 1fr;
@@ -3510,6 +3706,9 @@ const HubModel = (() => {
       "description",
       "members",
       "date",
+      "time",
+      "obligation",
+      "optionalMembers",
       "link",
       "loggingEnabled",
       "due",
@@ -3538,6 +3737,9 @@ const HubModel = (() => {
     Meet: [
       "Meeting title",
       "Date",
+      "Meeting Time",
+      "Obligation",
+      "Optional Attendees",
       "Description",
       "Attachments",
       "Invited/Assigned",
@@ -3562,10 +3764,45 @@ const HubModel = (() => {
   const REVIEW_TYPES = ["Learning", "Meet"];
   const COMPLETION_STATES = ["Uncompleted", "Pending", "Completed"];
   const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
+  const TASK_ATTACHMENT_FORMATS = {
+    pdf: ["application/pdf", "JVBERi0"],
+    png: ["image/png", "iVBORw0KGgo"],
+    jpg: ["image/jpeg", "/9j/"],
+    jpeg: ["image/jpeg", "/9j/"],
+    gif: ["image/gif", "R0lGOD"],
+    md: ["text/markdown"],
+    txt: ["text/plain"],
+    csv: ["text/csv"],
+    docx: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "UEsDB"],
+    xlsx: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "UEsDB"],
+    pptx: ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "UEsDB"],
+  };
+  const TASK_ATTACHMENT_ACCEPT = Object.keys(TASK_ATTACHMENT_FORMATS)
+    .map((extension) => "." + extension).join(",");
   const completionStatus = (row) =>
     COMPLETION_STATES.includes(clean(row.Status))
       ? clean(row.Status)
       : "Completed";
+  function validateTaskAttachment(upload) {
+    const name = clean(upload?.name).replace(/[\\/\x00-\x1f]/g, "_");
+    const extension = name.split(".").pop().toLowerCase();
+    const format = Object.hasOwn(TASK_ATTACHMENT_FORMATS, extension)
+      ? TASK_ATTACHMENT_FORMATS[extension] : null;
+    assert(name.includes(".") && name.length <= 200 && format,
+      "Choose a PDF, Markdown, text, CSV, image or Office file.");
+    const [mimeType, signature] = format;
+    const base64 = upload.base64;
+    assert(typeof base64 === "string" && base64.length > 0 &&
+      base64.length <= Math.ceil(MAX_EVIDENCE_BYTES / 3) * 4 &&
+      base64.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(base64),
+      "Invalid attachment or file exceeds 10 MB.");
+    const size = (base64.length / 4) * 3 -
+      (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
+    assert(size > 0 && size <= MAX_EVIDENCE_BYTES &&
+      (!signature || base64.startsWith(signature)),
+      "The file contents do not match its extension or exceed 10 MB.");
+    return { name, mimeType, size };
+  }
   function validateUpload(upload) {
     assert(
       upload && typeof upload === "object",
@@ -3652,6 +3889,12 @@ const HubModel = (() => {
     })[norm(v).replace(/\s/g, "")] || "Pending";
   const dateOnly = (v) =>
     /^\d{4}-\d{2}-\d{2}/.test(clean(v)) ? clean(v).slice(0, 10) : "";
+  const validTime = (value) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+  const meetingTime = (row) => {
+    if (Object.hasOwn(row, "Meeting Time") && clean(row["Meeting Time"]))
+      return validTime(clean(row["Meeting Time"])) ? clean(row["Meeting Time"]) : "";
+    return /^\d{4}-\d{2}-\d{2}[T ]((?:[01]\d|2[0-3]):[0-5]\d)/.exec(clean(row.Date))?.[1] || "";
+  };
   const validDate = (v) =>
     /^\d{4}-\d{2}-\d{2}$/.test(clean(v)) &&
     !isNaN(Date.parse(v + "T00:00:00Z")) &&
@@ -3937,6 +4180,14 @@ const HubModel = (() => {
       return [];
     }
   }
+  function taskAttachments(row) {
+    try {
+      const files = JSON.parse(clean(row["Task Attachments"]) || "[]");
+      return Array.isArray(files) ? files : [];
+    } catch (_) {
+      return [];
+    }
+  }
   function references(db) {
     return (db.references || []).filter(
       (row) => !truth(row.Deleted) && clean(row.Title) && clean(row.URL),
@@ -3945,7 +4196,7 @@ const HubModel = (() => {
   function makeEvent(db, type, title, eventId, row, logs, log) {
     const assigned = clean(
       type === "Task"
-        ? row.Assignees
+        ? (row["Task Title"] ? row.Assignees : log?.["Invited/Assigned"])
         : row["Invited/Assigned"] || (log && log["Invited/Assigned"]),
     );
     const eligible = assigned
@@ -3953,15 +4204,15 @@ const HubModel = (() => {
       : type === "Task"
         ? []
         : activeTeam(db);
+    const legacyNames = logs.map((l) =>
+      clean(type === "Task" && truth(l["Legacy Captured"])
+        ? l["Legacy Completed"] : l["Attendees/Completed"]),
+    ).join("\n");
     const key = `${type}:${eventId}`;
     const completions = (db.completions || []).filter(
       (c) => clean(c["Event ID"]) === key,
     );
-    const legacyPeople = people(
-      db,
-      logs.map((l) => clean(l["Attendees/Completed"])).join("\n"),
-    );
-    // A legacy task status only describes the whole assignment. New task completion is per member.
+    const legacyPeople = people(db, legacyNames);
     const identity = (token) => {
       const m = resolveMember(db, token);
       return m ? memberKey(m) : "unmatched:" + norm(token);
@@ -3976,7 +4227,7 @@ const HubModel = (() => {
         : eligible.map(memberKey),
     );
     const completedIdentities = new Set(
-      list(logs.map((l) => clean(l["Attendees/Completed"])).join("\n"))
+      list(legacyNames)
         .filter(currentIdentity)
         .map(identity),
     );
@@ -3995,15 +4246,6 @@ const HubModel = (() => {
         completedIdentities.add(memberKey(m));
       } else if (!m && c.Name) completedIdentities.add(identity(c.Name));
     });
-    if (type === "Task") {
-      // Kanban status is the sole current completion state. Preserve old personal logs as history.
-      completed.clear();
-      completedIdentities.clear();
-      if (status(row.Status) === "Completed") {
-        eligible.forEach((m) => completed.add(memberKey(m)));
-        eligibleIdentities.forEach((key) => completedIdentities.add(key));
-      }
-    }
     const due = dateOnly(
       row["Due to Date"] ||
         (log && log["Due to Date"]) ||
@@ -4018,6 +4260,7 @@ const HubModel = (() => {
         type === "Task"
           ? taskLinks(row).filter((link) => link.active !== false)
           : [],
+      attachments: type === "Task" ? taskAttachments(row) : [],
       title,
       row,
       log,
@@ -4036,6 +4279,11 @@ const HubModel = (() => {
       deleted: truth(row.Deleted) || logs.some((item) => truth(item.Deleted)),
       requirement: truth(row.Requirement),
       meetingDate: type === "Meet" ? dateOnly(row.Date) : "",
+      meetingTime: type === "Meet" ? meetingTime(row) : "",
+      obligation: type === "Meet" && norm(row.Obligation) === "optional"
+        ? "Optional" : "Mandatory",
+      optionalMembers: new Set(type === "Meet"
+        ? people(db, row["Optional Attendees"]).map(memberKey) : []),
       loggingEnabled: type !== "Meet" || truth(row["Logging Enabled"]),
       targetSkill: clean(
         row["Target Skill"] || (type === "Learning" ? row.Skill : ""),
@@ -4044,9 +4292,7 @@ const HubModel = (() => {
         clean(row["Skill Category"]) ||
         ratingCategory(db, row["Target Skill"] || title),
       unresolved: list(assigned).filter((t) => !resolveMember(db, t)),
-      legacyCompletions: list(
-        logs.map((l) => clean(l["Attendees/Completed"])).join("\n"),
-      ).filter((t) => !resolveMember(db, t)),
+      legacyCompletions: list(legacyNames).filter((t) => !resolveMember(db, t)),
     };
   }
   function pendingReviews(db, eventRows = events(db)) {
@@ -4086,9 +4332,7 @@ const HubModel = (() => {
         eligible &&
         !completed &&
         !pending &&
-        !closed &&
-        !event.archived &&
-        !loggingDisabled,
+        (event.type === "Task" || (!closed && !event.archived && !loggingDisabled)),
       label: completed
         ? "Completed by you"
         : pending
@@ -4498,11 +4742,36 @@ const HubModel = (() => {
         .filter(Boolean)
         .join("\n");
     };
-    if (action === "completeEvent" || action === "updateSkillCompletion") {
+    if (action === "setTaskCompletion") {
+      const e = find();
+      assert(e.type === "Task", "Personal task completion belongs to a task.");
+      const state = eventState(e, member, today);
+      assert(state.eligible, "Only task assignees can record their own completion.");
+      assert(typeof payload.completed === "boolean", "Choose a completion state.");
+      if (state.completed === payload.completed)
+        return { db: input, unchanged: true };
+      if (db.tasks?.includes(e.row)) e.row["Event ID"] = e.id;
+      db.completions.push({
+        "Submission ID": newId("task-completion"),
+        Timestamp: now,
+        "Event Type": e.type,
+        "Event ID": e.key,
+        "Event Name": e.title,
+        "Member ID": memberKey(member),
+        Name: clean(member.Name),
+        Email: norm(member.Mail),
+        Status: payload.completed ? "Completed" : "Uncompleted",
+        "Status Changed At": now,
+        "Status Changed By": norm(member.Mail),
+      });
+      syncLog(e);
+      target = e.title;
+      details = { member: memberKey(member), completed: payload.completed };
+    } else if (action === "completeEvent" || action === "updateSkillCompletion") {
       const e = find();
       assert(
         e.type !== "Task",
-        "Update task status using the Kanban board or status dropdown.",
+        "Use your personal completion toggle on the task card.",
       );
       target = e.title;
       if (
@@ -4652,6 +4921,45 @@ const HubModel = (() => {
       });
       syncLog(e);
       target = e.title;
+    } else if (action === "addTaskAttachment") {
+      const event = find();
+      assert(event.type === "Task", "Attachments belong to a task.");
+      assert(admin || eventState(event, member, today).eligible,
+        "Only task assignees or admins can upload attachments.");
+      assert(!event.archived, "Restore this task before adding an attachment.");
+      const file = validateTaskAttachment(payload.upload);
+      const label = safeText(payload.label);
+      assert(label.length <= 120, "Keep the attachment label within 120 characters.");
+      const storage = clean(event.row["Task Attachments"]) || "[]";
+      const files = JSON.parse(storage);
+      assert(Array.isArray(files), "Existing task attachments could not be read.");
+      const attachmentId = newId("task-attachment");
+      const previous = files.find((item) => item.id === attachmentId);
+      if (previous) {
+        assert(previous.memberId === memberKey(member), "This attachment ID is already in use.");
+        return { db: input, unchanged: true };
+      }
+      files.push({
+        id: attachmentId,
+        ...file,
+        label,
+        memberId: memberKey(member),
+        uploader: clean(member.Name),
+        timestamp: now,
+      });
+      assert(JSON.stringify(files).length <= 40000,
+        "This task's attachment list is full.");
+      event.row["Task Attachments"] = JSON.stringify(files);
+      if (!(db.tasks || []).includes(event.row)) {
+        db.tasks = db.tasks || [];
+        event.row.Assignees = event.eligible.map((person) => clean(person.Name)).join("\n");
+        event.row.Status = status(event.row.Status);
+        db.tasks.push(event.row);
+      }
+      event.row["Event ID"] = event.id;
+      event.row["Task Title"] = event.title;
+      target = event.title;
+      details = { attachment: attachmentId, name: file.name };
     } else if (["addTaskLink", "removeTaskLink"].includes(action)) {
       const event = find();
       assert(event.type === "Task", "Evidence links belong to a task.");
@@ -4778,11 +5086,26 @@ const HubModel = (() => {
           );
         }
         if (type === "Meet") {
+          const time = payload.time === undefined
+            ? meetingTime(row) : clean(payload.time);
+          assert(!time || validTime(time), "Choose a valid meeting time.");
           row.Date =
             payload.date === undefined
               ? dateOnly(row.Date)
               : clean(payload.date);
           assert(validDate(row.Date), "Choose a valid meeting date.");
+          row["Meeting Time"] = time;
+          row.Obligation = payload.obligation || existing?.obligation || "Mandatory";
+          assert(["Mandatory", "Optional"].includes(row.Obligation),
+            "Choose whether the meeting is mandatory or optional.");
+          const optional = payload.optionalMembers === undefined
+            ? [...(existing?.optionalMembers || [])] : list(payload.optionalMembers);
+          const selected = new Set(people(db, assigned).map(memberKey));
+          if (payload.optionalMembers !== undefined)
+            assert(optional.every((key) => selected.has(key)),
+              "Only invited members can be marked optional.");
+          row["Optional Attendees"] = [...new Set(optional)]
+            .filter((key) => selected.has(key)).join("\n");
           row.Attachments = safeText(payload.link);
           assert(
             payload.loggingEnabled === undefined ||
@@ -5168,8 +5491,10 @@ const HubModel = (() => {
     REVIEW_TYPES,
     COMPLETION_STATES,
     MAX_EVIDENCE_BYTES,
+    TASK_ATTACHMENT_ACCEPT,
     completionStatus,
     validateUpload,
+    validateTaskAttachment,
     LABELS,
     TABLES,
     TITLES,
@@ -5201,6 +5526,7 @@ const HubModel = (() => {
     eventByKey,
     pendingReviews,
     taskLinks,
+    taskAttachments,
     references,
     failureActivity,
     eventState,
@@ -6003,10 +6329,12 @@ const HubActions = (() => {
       return (
         {
           moveTask: "Task status saved.",
+          setTaskCompletion: "Personal task completion saved.",
           updateSkillCompletion: "Skill result saved.",
           revertCompletion: "Status reset saved.",
           reviewSubmission: "Review saved.",
           addTaskLink: "Evidence link saved.",
+          addTaskAttachment: "Task attachment saved.",
           removeTaskLink: "Evidence link removed.",
           queueTelegramNotification: "Announcement queued for Telegram.",
           saveHierarchy: "Team distribution saved.",
@@ -6127,6 +6455,7 @@ const HubActions = (() => {
       if (
         [
           "moveTask",
+          "setTaskCompletion",
           "saveTask",
           "saveEvent",
           "updateSkillCompletion",
@@ -6143,9 +6472,8 @@ const HubActions = (() => {
           ) {
             older.replacedBy = id;
             if (older.state === "failed") older.state = "superseded";
-            // A task can cross several columns while a previous request is in flight.
-            // Only the newest status that has not started saving needs a request.
-            if (action === "moveTask" && older.state === "queued")
+            // Keep the newest board status or personal toggle while a save is in flight.
+            if (["moveTask", "setTaskCompletion"].includes(action) && older.state === "queued")
               older.state = "superseded";
           }
         });
@@ -6246,6 +6574,29 @@ const HubTelegram = (() => {
       ? `${Number(match[3])} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(match[2]) - 1]} ${match[1]} (Cairo)`
       : clean(value);
   }
+  function cairoNow() {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Africa/Cairo", year: "numeric", month: "2-digit",
+      day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  }
+  function meetingPhase(event, now) {
+    const date = now.slice(0, 10);
+    if (!event.meetingDate) return "unscheduled";
+    if (event.meetingDate > date) return "upcoming";
+    if (event.meetingDate < date) return "past";
+    return event.meetingTime && event.meetingTime <= now.slice(11, 16)
+      ? "started" : "today";
+  }
+  function announcementState(model, event, now) {
+    if (event.type === "Task") return model.status(event.row.Status);
+    if (event.type === "Meet") return [
+      meetingPhase(event, now || cairoNow()), event.meetingDate, event.meetingTime,
+      event.obligation, event.loggingEnabled,
+    ].join("|");
+    return "course";
+  }
   function details(row) {
     try {
       const value = JSON.parse(row.Details || "{}");
@@ -6281,13 +6632,26 @@ const HubTelegram = (() => {
       }),
     );
   }
+  function currentDelivery(delivery, state) {
+    if (!delivery) return null;
+    if (delivery.state) return delivery.state === state ? delivery : null;
+    const text = delivery.text || "";
+    const taskStatus = /^.+ Status: (Backlog|Pending|In progress|Blocked|Completed)$/m.exec(text)?.[1];
+    if (taskStatus) return taskStatus.replace("In progress", "InProgress") === state ? delivery : null;
+    const meetingDate = /^.+ Meeting date: (.+)$/m.exec(text)?.[1];
+    if (meetingDate) {
+      const [phase, date, time] = state.split("|");
+      return phase === "upcoming" && !time && meetingDate === dateLabel(date) ? delivery : null;
+    }
+    return delivery;
+  }
   function url(value) {
     let text = clean(value);
     if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/|$)/i.test(text))
       text = "https://" + text;
     return /^https?:\/\/[^\s<>"']+$/i.test(text) ? text : "";
   }
-  function preview(model, db, key, hubUrl) {
+  function preview(model, db, key, hubUrl, now = cairoNow()) {
     const creation = creations(db).get(key);
     const event = model.eventByKey(db, key);
     if (
@@ -6300,6 +6664,12 @@ const HubTelegram = (() => {
       );
     if (event.archived)
       throw new Error("Restore this event before announcing it.");
+    const state = announcementState(model, event, now);
+    const updatedTask = (db.activity || []).some((row) => {
+      const item = details(row);
+      return item.event === key && item.outcome === "Succeeded" &&
+        (row.Action === "moveTask" || row.Action === "saveTask" && item.created === false);
+    });
     let text = "";
     const styles = [];
     const add = (value, type) => {
@@ -6315,8 +6685,20 @@ const HubTelegram = (() => {
     };
     add(
       {
-        Task: "📌 NEW TASK",
-        Meet: "📅 NEW MEETING",
+        Task: {
+          Backlog: updatedTask ? "📌 TASK IN BACKLOG" : "📌 NEW TASK",
+          Pending: updatedTask ? "📌 TASK PENDING" : "📌 NEW TASK",
+          InProgress: "🔵 TASK IN PROGRESS",
+          Blocked: "🔴 TASK BLOCKED",
+          Completed: "✅ TASK COMPLETED",
+        }[state],
+        Meet: {
+          upcoming: "📅 UPCOMING MEETING",
+          today: "📅 MEETING TODAY",
+          started: "📅 MEETING STARTED",
+          past: "📋 PAST MEETING",
+          unscheduled: "📅 MEETING TO BE SCHEDULED",
+        }[meetingPhase(event, now)],
         Learning: "🎓 NEW COURSE",
       }[event.type],
       "bold",
@@ -6326,8 +6708,15 @@ const HubTelegram = (() => {
     add("\n\n");
     add(clip(event.title, 240), "bold");
     add("\n\n");
-    if (event.meetingDate)
-      line("🗓️", "Meeting date", dateLabel(event.meetingDate));
+    if (event.meetingDate) {
+      const date = dateLabel(event.meetingDate);
+      line("🗓️", "Meeting date", event.meetingTime
+        ? date.replace(" (Cairo)", ` at ${event.meetingTime} (Cairo)`) : date);
+    }
+    if (event.type === "Meet") {
+      line("👥", "Meeting obligation", event.obligation);
+      line("📝", "Attendance logging", event.loggingEnabled ? "Open" : "Closed");
+    }
     if (event.due) line("⏳", "Due", dateLabel(event.due));
     if (event.type === "Task") {
       const status = model.status(event.row.Status);
@@ -6343,7 +6732,8 @@ const HubTelegram = (() => {
         status.replace("InProgress", "In progress"),
       );
     }
-    const names = event.eligible.map((member) => clean(member.Name));
+    const names = event.eligible.map((member) => clean(member.Name) +
+      (event.optionalMembers.has(model.memberKey(member)) ? " (optional)" : ""));
     line(
       "👥",
       "Assigned to",
@@ -6375,17 +6765,10 @@ const HubTelegram = (() => {
       line("👤", "Created by", clip(creator.Name, 160));
     }
     add("\n");
-    add(
-      {
-        Task: "🚀 Let’s turn plans into progress.",
-        Meet: "🤝 See you there. Let’s move forward together.",
-        Learning: "🌱 Learn it. Apply it. Share what you discover.",
-      }[event.type],
-      "italic",
-    );
     return {
       key,
       type: event.type,
+      state,
       title: event.title,
       text,
       entities: styles,
@@ -6396,7 +6779,7 @@ const HubTelegram = (() => {
     const meta = db.telegram || {};
     let message = preview(model, db, key, meta.url || "");
     const delivery = meta.chatId
-      ? deliveries(db, meta.chatId).get(key) || null
+      ? currentDelivery(deliveries(db, meta.chatId).get(key), message.state)
       : null;
     if (
       delivery &&
@@ -6421,6 +6804,8 @@ const HubTelegram = (() => {
     details,
     creations,
     deliveries,
+    currentDelivery,
+    announcementState,
     preview,
     clientPreview,
     entities,
@@ -6479,6 +6864,10 @@ const dateLabel = (value) => {
         year: "numeric",
       });
 };
+const meetingSchedule = (event) =>
+  dateLabel(event.meetingDate) + (event.meetingTime ? ` · ${event.meetingTime} Cairo` : "");
+const meetingOrder = (a, b) =>
+  a.meetingDate.localeCompare(b.meetingDate) || a.meetingTime.localeCompare(b.meetingTime);
 const saveBlob = (blob, name) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -6586,6 +6975,7 @@ function Heading({ eyebrow, title, description, children, hero = false }) {
 }
 function Modal({ title, onClose, children, busy = false }) {
   const ref = useRef();
+  const titleId = React.useId();
   useEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
@@ -6594,7 +6984,7 @@ function Modal({ title, onClose, children, busy = false }) {
   return (
     <dialog
       ref={ref}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) onClose();
@@ -6604,7 +6994,7 @@ function Modal({ title, onClose, children, busy = false }) {
       }}
     >
       <div className="dialog-header">
-        <h2 id="dialog-title">{title}</h2>
+        <h2 id={titleId} dir="auto">{title}</h2>
         <Button
           icon="x"
           className="icon-button ghost"
@@ -6616,6 +7006,23 @@ function Modal({ title, onClose, children, busy = false }) {
       <div className="dialog-body">{children}</div>
     </dialog>
   );
+}
+function Markdown({ text }) {
+  if (!text.trim()) return <p className="muted">No description yet.</p>;
+  if (!window.marked || !window.DOMPurify)
+    return <div className="markdown-content plain" dir="auto">{text}</div>;
+  const content = document.createElement("div");
+  content.append(window.DOMPurify.sanitize(window.marked.parse(text, { breaks: true }), {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ["form", "button", "style"],
+    FORBID_ATTR: ["style", "id", "name"],
+    RETURN_DOM_FRAGMENT: true,
+  }));
+  content.querySelectorAll("a[href]").forEach((link) => {
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+  });
+  return <div className="markdown-content" dir="auto" dangerouslySetInnerHTML={{ __html: content.innerHTML }} />;
 }
 function Chart({ options, theme }) {
   const ref = useRef();
@@ -6752,6 +7159,7 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
   const [newId] = useState(newRequestId);
   const row = event ? event.row : {};
   const [memberSearch, setMemberSearch] = useState("");
+  const [previewDescription, setPreviewDescription] = useState(false);
   const [draft, setDraft] = useState(() => ({
     key: event?.key || "",
     type,
@@ -6760,11 +7168,14 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
     due: event?.due || "",
     members: event ? event.eligible.map(M.memberKey) : db.team.map(M.memberKey),
     status: M.status(row.Status),
-    date: M.dateOnly(row.Date),
+    date: event?.meetingDate || "",
+    time: event?.meetingTime || "",
+    optionalMembers: [...(event?.optionalMembers || [])],
     loggingEnabled: event?.loggingEnabled || false,
     link: row.Link || row.Attachments || "",
     trackName: row["Track Name"] || "",
-    obligation: row.Obligability || "Optional",
+    obligation: type === "Meet"
+      ? event?.obligation || "Mandatory" : row.Obligability || "Optional",
   }));
   const field = (key, label, props = {}) => (
     <label className={"field " + (props.full ? "full" : "")}>
@@ -6804,22 +7215,29 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
             full: true,
             maxLength: 240,
           })}
-          <label className="field full">
-            Description
-            <textarea
-              aria-label="Description"
-              value={draft.description}
-              onChange={(e) =>
-                setDraft({ ...draft, description: e.target.value })
-              }
-              maxLength={16000}
-              placeholder={
-                type === "Task"
-                  ? "What needs to be done?"
-                  : "A short note for participants (optional)"
-              }
-            />
-          </label>
+          <div className="field full">
+            <div className="row spread">
+              <label htmlFor="event-description">Description</label>
+              {type === "Task" && (
+                <Button type="button" className="small" icon={previewDescription ? "pencil" : "eye"}
+                  aria-pressed={previewDescription}
+                  onClick={() => setPreviewDescription(!previewDescription)}>
+                  {previewDescription ? "Edit description" : "Preview Markdown"}
+                </Button>
+              )}
+            </div>
+            {previewDescription ? <Markdown text={draft.description} /> : (
+              <textarea
+                id="event-description"
+                value={draft.description}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                maxLength={16000}
+                placeholder={type === "Task"
+                  ? "What needs to be done? Markdown is supported."
+                  : "A short note for participants (optional)"}
+              />
+            )}
+          </div>
           {type === "Task" && (
             <>
               <label className="field">
@@ -6841,9 +7259,16 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
           {type === "Meet" && (
             <>
               {field("date", "Meeting date", { type: "date", required: true })}
-              {field("link", "Meeting link or location", {
-                placeholder: "Call URL or meeting location",
-              })}
+              {field("time", "Meeting time (Cairo)", { type: "time", required: !event })}
+              <label className="field">
+                Meeting obligation
+                <select value={draft.obligation}
+                  onChange={(e) => setDraft({ ...draft, obligation: e.target.value })}>
+                  <option>Mandatory</option>
+                  <option>Optional</option>
+                </select>
+              </label>
+              {field("link", "Meeting link or location", { placeholder: "Call URL or meeting location" })}
               <label className="meeting-logging-toggle full">
                 <input
                   type="checkbox"
@@ -6925,7 +7350,7 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
                 <button
                   type="button"
                   className="text-link"
-                  onClick={() => setDraft({ ...draft, members: [] })}
+                  onClick={() => setDraft({ ...draft, members: [], optionalMembers: [] })}
                 >
                   Clear
                 </button>
@@ -6945,22 +7370,40 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
                 )
                 .map((m) => {
                   const key = M.memberKey(m);
+                  const selected = draft.members.includes(key);
                   return (
-                    <label className="check-label" key={key}>
+                    <div className="member-picker-row" key={key}>
+                    <label className="check-label">
                       <input
                         type="checkbox"
-                        checked={draft.members.includes(key)}
+                        checked={selected}
                         onChange={(e) =>
                           setDraft({
                             ...draft,
                             members: e.target.checked
                               ? [...draft.members, key]
                               : draft.members.filter((v) => v !== key),
+                            optionalMembers: e.target.checked
+                              ? draft.optionalMembers : draft.optionalMembers.filter((v) => v !== key),
                           })
                         }
                       />
                       <span dir="auto">{m.Name}</span>
                     </label>
+                    {type === "Meet" && selected && (
+                      <select className="member-obligation"
+                        aria-label={`Attendance obligation for ${m.Name}`}
+                        value={draft.optionalMembers.includes(key) ? "Optional" : "Mandatory"}
+                        onChange={(e) => setDraft({
+                          ...draft,
+                          optionalMembers: e.target.value === "Optional"
+                            ? [...draft.optionalMembers, key] : draft.optionalMembers.filter((v) => v !== key),
+                        })}>
+                        <option>Mandatory</option>
+                        <option>Optional</option>
+                      </select>
+                    )}
+                    </div>
                   );
                 })}
             </div>
@@ -7282,20 +7725,11 @@ function ReviewQueue({ db, type, eventId = "", onReview, busy }) {
       row["Event Type"] === type && (!eventId || row["Event ID"] === eventId),
   );
   return (
-    <section className="panel review-queue" aria-label="Admin review queue">
-      <div className="row spread">
-        <div>
-          <span className="eyebrow">Admin review</span>
-          <h2>
-            {type === "Meet" ? "Attendance approvals" : "Course approvals"}
-          </h2>
-          <p className="muted">
-            Open a submission, then approve completion or return it with
-            feedback. You can also review your own submissions.
-          </p>
-        </div>
+    <details className="panel review-queue" aria-label="Admin review queue" open={eventId ? true : undefined}>
+      <summary className="review-summary">
+        <strong>Admin review · {type === "Meet" ? "Attendance" : "Courses"}</strong>
         <span className="badge warning">{rows.length} pending</span>
-      </div>
+      </summary>
       {!rows.length ? (
         <p className="muted">
           New{" "}
@@ -7323,16 +7757,66 @@ function ReviewQueue({ db, type, eventId = "", onReview, busy }) {
           ))}
         </div>
       )}
-    </section>
+    </details>
+  );
+}
+function TaskAttachmentEditor({ event, onSave, onClose }) {
+  const [label, setLabel] = useState("");
+  const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
+  const [newId] = useState(newRequestId);
+  return (
+    <Modal title="Upload task attachment" onClose={onClose} busy={reading}>
+      <form className="stack" onSubmit={async (e) => {
+        e.preventDefault();
+        const file = e.currentTarget.elements.file.files[0];
+        if (!file || reading) return;
+        setReading(true);
+        setError("");
+        try {
+          if (file.size > M.MAX_EVIDENCE_BYTES) throw new Error("Choose a file up to 10 MB.");
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error("The file could not be read."));
+            reader.readAsDataURL(file);
+          });
+          const upload = { name: file.name, base64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
+          M.validateTaskAttachment(upload);
+          if (await onSave("addTaskAttachment", { key: event.key, upload, label, newId }))
+            onClose();
+          else setError("The attachment could not be queued. Check the file and try again.");
+        } catch (err) {
+          setError(err.message);
+        } finally {
+          setReading(false);
+        }
+      }}>
+        <label className="field">File
+          <input type="file" name="file" accept={M.TASK_ATTACHMENT_ACCEPT} required disabled={reading} />
+        </label>
+        <small className="muted">PDF, PNG, JPG, GIF, Markdown, text, CSV and Office files up to 10 MB.</small>
+        <label className="field">Label (optional)
+          <input className="input" value={label} maxLength={120} disabled={reading}
+            onChange={(e) => setLabel(e.target.value)} />
+        </label>
+        {error && <Notice kind="error">{error}</Notice>}
+        <div className="dialog-footer">
+          <Button type="submit" className="primary" icon="upload" disabled={reading}>Upload file</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 function TaskEvidence({ event, member, admin, onSave, busy, children }) {
   const [open, setOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef(newRequestId());
   const links = event.links || [];
+  const files = event.attachments;
   const canAdd =
     member &&
     (admin ||
@@ -7369,7 +7853,7 @@ function TaskEvidence({ event, member, admin, onSave, busy, children }) {
       )}
     </li>
   );
-  if (!canAdd && !links.length && !children) return null;
+  if (!canAdd && !links.length && !files.length && !children) return null;
   return (
     <section
       className="task-evidence"
@@ -7390,6 +7874,32 @@ function TaskEvidence({ event, member, admin, onSave, busy, children }) {
           </Button>
         )}
       </div>
+      {canAdd && (
+        <Button className="small" icon="paperclip" disabled={busy}
+          onClick={() => setUploadOpen(true)}>Upload attachment</Button>
+      )}
+      {files.length > 0 && (
+        <ul className="task-attachment-list" aria-label="Task attachments">
+          {files.map((file) => {
+            const url = IS_LOCAL && file.fileId?.startsWith("local-")
+              ? LocalHub.fileUrl(file.id) : safeUrl(file.url);
+            return (
+              <li key={file.id}>
+                <div>
+                  {url ? (
+                    <a href={url} target="_blank" rel="noopener noreferrer" title={file.name}>
+                      <Icon name="paperclip" size={13} />
+                      <bdi>{file.label || file.name}</bdi>
+                    </a>
+                  ) : <span>{file.label || file.name} · {file.fileId ? "Unavailable" : "Uploading…"}</span>}
+                  {file.uploader && <small>Uploaded by <bdi>{file.uploader}</bdi></small>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {uploadOpen && <TaskAttachmentEditor event={event} onSave={onSave} onClose={() => setUploadOpen(false)} />}
       {links.length > 0 && <ul>{links.slice(-3).reverse().map(render)}</ul>}
       {links.length > 3 && (
         <details>
@@ -7727,6 +8237,109 @@ function EventTools({
     </div>
   );
 }
+function TaskAssignees({ event, member, onSetCompletion, busy }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = React.useId();
+  const viewer = member && M.memberKey(member);
+  const entries = [
+    ...event.eligible.map((person) => ({
+      key: M.memberKey(person),
+      name: person.Name,
+    })),
+    ...event.unresolved.map((name) => ({
+      key: "unmatched:" + M.norm(name),
+      name,
+      unmatched: true,
+    })),
+  ];
+  const assignees = [
+    ...new Map(entries.map((person) => [person.key, person])).values(),
+  ];
+  const shown = (person, index) => index < 3 || (person.key === viewer && !!onSetCompletion);
+  const remaining = assignees.filter((person, index) => !shown(person, index)).length;
+  return (
+    <section
+      className="task-assignees"
+      aria-label={`Task assignees for ${event.title}`}
+    >
+      <div className="task-assignee-heading">
+        <span className="meta">
+          <Icon name="users" size={13} />
+          Assignees
+        </span>
+        {remaining > 0 && (
+          <button
+            type="button"
+            className="task-assignee-toggle"
+            aria-label={`${expanded ? "Show fewer" : "Show more"} assignees for ${event.title}`}
+            aria-expanded={expanded}
+            aria-controls={listId}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? "Show less" : `+${remaining} more`}
+            <Icon name={expanded ? "chevron-up" : "chevron-down"} size={13} />
+          </button>
+        )}
+      </div>
+      {assignees.length ? (
+        <ul className="task-assignee-list" id={listId}>
+          {assignees.filter((person, index) => expanded || shown(person, index)).map((person) => (
+            <li key={person.key} title={person.name}
+              className={person.key === viewer && onSetCompletion ? "own-task-assignment" : ""}>
+              <bdi>{person.name}</bdi>
+              {person.unmatched && <small>Not linked</small>}
+              {!person.unmatched && (person.key === viewer && onSetCompletion ? (
+                <button type="button" className="personal-task-toggle" role="switch"
+                  aria-label={`My completion for ${event.title}`}
+                  aria-checked={event.completed.has(person.key)}
+                  disabled={busy}
+                  onClick={() => onSetCompletion("setTaskCompletion", {
+                    key: event.key,
+                    completed: !event.completed.has(person.key),
+                  })}>
+                  <Icon name={event.completed.has(person.key) ? "check-circle-2" : "circle"} size={14} />
+                  {event.completed.has(person.key) ? "Completed" : "Mark complete"}
+                </button>
+              ) : event.completed.has(person.key) && <small className="task-person-done">Completed</small>)}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="meta">No assignees</p>
+      )}
+    </section>
+  );
+}
+function MeetingAttendance({ event }) {
+  return (
+    <>
+      <p className="muted">{event.totalCompleted} of {event.totalEligible} invited members attended.</p>
+      {!event.totalEligible && <p className="muted">No invitees recorded.</p>}
+      <ul className="progress-detail-list">
+        {event.eligible.map((person) => {
+          const state = M.eventState(event, person, today());
+          return (
+            <li key={M.memberKey(person)}>
+              <strong dir="auto">{person.Name}</strong>
+              <span className={"badge meeting-obligation " + (event.optionalMembers.has(M.memberKey(person)) ? "optional" : "mandatory")}>
+                {event.optionalMembers.has(M.memberKey(person)) ? "Optional" : "Mandatory"}
+              </span>
+              <span className={"badge " + (state.completed ? "success" : state.pending ? "warning" : "")}>
+                {state.completed ? "Attended" : state.pending ? "Pending review" : "Not recorded"}
+              </span>
+            </li>
+          );
+        })}
+        {[...new Set(event.unresolved)].map((name) => (
+          <li key={name}>
+            <strong dir="auto">{name}</strong>
+            <span className="badge">{event.legacyCompletions.some((token) => M.norm(token) === M.norm(name)) ? "Attended · Not linked" : "Not linked"}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 function EventCard({
   event,
   member,
@@ -7748,6 +8361,7 @@ function EventCard({
   busy: pageBusy,
   syncJob = null,
 }) {
+  const [overlay, setOverlay] = useState("");
   const busy = pageBusy || !!syncJob;
   const state = M.eventState(event, member, today());
   const done = event.totalCompleted;
@@ -7775,7 +8389,8 @@ function EventCard({
         "event-card " +
         (isDone ? "completed " : "") +
         (state.pending ? "pending-review " : "") +
-        (state.upcoming ? "upcoming-meeting" : "")
+        (state.upcoming ? "upcoming-meeting " : "") +
+        (event.type === "Meet" ? "meeting-" + event.obligation.toLowerCase() : "")
       }
       data-event-type={event.type}
       draggable={event.type === "Task" && admin && !busy}
@@ -7819,6 +8434,9 @@ function EventCard({
                   : event.type}
           </span>
           {event.archived && <span className="badge">Archived</span>}
+          {event.type === "Meet" && (
+            <span className={"badge meeting-obligation " + event.obligation.toLowerCase()}>{event.obligation}</span>
+          )}
           {event.requirement && (
             <span className="badge" aria-label="Required project skill">
               Required
@@ -7838,6 +8456,8 @@ function EventCard({
         />
       </div>
       <h3 dir="auto">{event.title}</h3>
+      {event.type === "Task" && <TaskAssignees event={event} member={member}
+        onSetCompletion={syncJob ? undefined : onTaskLink} busy={busy} />}
       {event.type === "Meet" && (
         <div
           className={"meeting-schedule " + (state.upcoming ? "upcoming" : "")}
@@ -7845,7 +8465,7 @@ function EventCard({
           <Icon name="calendar-days" size={16} />
           <strong>
             {event.meetingDate
-              ? dateLabel(event.meetingDate)
+              ? meetingSchedule(event)
               : "Date to be confirmed"}
           </strong>
           <small>
@@ -7888,12 +8508,11 @@ function EventCard({
         <p className="review-hint">Progress updates after admin approval.</p>
       )}
       {pending.length > 0 && onReview && (
-        <div className="event-review-action">
-          <span>
-            {pending.length}{" "}
-            {pending.length === 1 ? "submission needs" : "submissions need"}{" "}
-            your approval
-          </span>
+        <details className="event-review-action">
+          <summary className="review-summary">
+            <strong>Admin review</strong>
+            <span className="badge warning">{pending.length} pending</span>
+          </summary>
           <Button
             className="small primary"
             icon="clipboard-check"
@@ -7903,7 +8522,7 @@ function EventCard({
           >
             {event.type === "Meet" ? "Review attendance" : "Review completions"}
           </Button>
-        </div>
+        </details>
       )}
       {state.submission?.["Review Note"] && (
         <p className="review-hint" dir="auto">
@@ -7911,7 +8530,15 @@ function EventCard({
         </p>
       )}
       {state.submission && <EvidenceLink row={state.submission} />}
-      {event.description && (
+      {event.type === "Task" && event.description && (
+        <div className="card-description">
+          <p className="description" dir="auto">{event.description}</p>
+          <button className="text-link description-toggle" type="button"
+            aria-label={`Preview description for ${event.title}`}
+            onClick={() => setOverlay("description")}>Preview description</button>
+        </div>
+      )}
+      {event.type !== "Task" && event.description && (
         <CardDescription text={event.description} title={event.title} />
       )}
       <div className="event-metadata">
@@ -7958,10 +8585,17 @@ function EventCard({
       </div>
       {!event.requirement && (
         <div className="event-progress-summary">
-          <span className="meta">
-            <Icon name="users" size={13} />
-            {done} / {event.totalEligible} completed
-          </span>
+          {event.type === "Meet" ? (
+            <button className="text-link" type="button" onClick={() => setOverlay("attendance")}
+              aria-label={`View attendance progress for ${event.title}`}>
+              <Icon name="users" size={13} />
+              {done} / {event.totalEligible} attended
+            </button>
+          ) : (
+            <span className="meta"><Icon name="users" size={13} />
+              {done} / {event.totalEligible} completed
+            </span>
+          )}
           {event.totalEligible > 0 && (
             <Progress
               label={`${event.title} team completion`}
@@ -8086,6 +8720,12 @@ function EventCard({
           </TaskEvidence>
         )}
       </footer>
+      {overlay && (
+        <Modal title={overlay === "attendance" ? `Attendance · ${event.title}` : event.title}
+          onClose={() => setOverlay("")}>
+          {overlay === "attendance" ? <MeetingAttendance event={event} /> : <Markdown text={event.description} />}
+        </Modal>
+      )}
     </article>
   );
 }
@@ -8118,8 +8758,8 @@ function EventTab({
     [db.activity],
   );
   const telegramDeliveries = useMemo(
-    () => HubTelegram.deliveries(db),
-    [db.activity],
+    () => HubTelegram.deliveries(db, db.telegram?.chatId),
+    [db.activity, db.telegram?.chatId],
   );
   const confirmed = M.events(db).filter((e) => e.type === type);
   const drafts = jobs.filter(
@@ -8166,7 +8806,9 @@ function EventTab({
           ? onTelegramPreview
           : undefined
       }
-      telegramStatus={telegramDeliveries.get(e.key)?.status || ""}
+      telegramStatus={HubTelegram.currentDelivery(
+        telegramDeliveries.get(e.key), HubTelegram.announcementState(M, e),
+      )?.status || ""}
       onArchive={onArchive}
       onDelete={onDelete}
       onMove={onMove}
@@ -8188,8 +8830,8 @@ function EventTab({
         description={
           type === "Task"
             ? admin
-              ? "Move tasks between columns or choose a status. Progress follows the task's board status."
-              : "Track your assigned work and its current board status."
+              ? "Manage board status and see each assignee’s completion."
+              : "Mark your own work complete directly on each assigned task."
             : M.REVIEW_TYPES.includes(type)
               ? "Submit your work, track its review, and update it whenever needed. Only approved records count toward progress."
               : `Manage ${M.LABELS[type].toLowerCase()} and record your own completion here. Progress counts only eligible members.`
@@ -8332,9 +8974,7 @@ function EventTab({
                 (e) => M.eventState(e, member, today()).upcoming === upcoming,
               )
               .sort((a, b) =>
-                upcoming
-                  ? a.meetingDate.localeCompare(b.meetingDate)
-                  : b.meetingDate.localeCompare(a.meetingDate),
+                upcoming ? meetingOrder(a, b) : meetingOrder(b, a),
               );
             if (!rows.length) return null;
             return (
@@ -8435,7 +9075,7 @@ function Overview({ db, member, onNavigate }) {
   const pending = stages.find((s) => s.status === "Pending").count;
   const upcoming = own
     .filter((e) => M.eventState(e, member, today()).upcoming)
-    .sort((a, b) => a.meetingDate.localeCompare(b.meetingDate));
+    .sort(meetingOrder);
   const strengths = member
     ? M.skillGroups(db, member, all)
         .filter((g) => M.PROJECT_FIELDS.includes(g.name))
@@ -8744,7 +9384,7 @@ function Overview({ db, member, onNavigate }) {
               </h3>
               <p className="muted">
                 {upcoming.length
-                  ? dateLabel(upcoming[0].meetingDate)
+                  ? meetingSchedule(upcoming[0])
                   : "Your next scheduled team meeting will appear here."}
               </p>
               <Button className="small" onClick={() => onNavigate("Meet")}>
@@ -9036,7 +9676,14 @@ function SkillsPage({
     </>
   );
 }
-function MemberProgress({ member, progress }) {
+function MemberProgress({ db, member, progress }) {
+  const [detailType, setDetailType] = useState("");
+  const key = M.memberKey(member);
+  const detailEvents = detailType ? M.events(db, { types: [detailType] })
+    .filter((event) => event.completed.has(key) ||
+      (!event.archived && event.eligible.some((person) => M.memberKey(person) === key)))
+    .sort((a, b) => Number(b.completed.has(key)) - Number(a.completed.has(key)) ||
+      (b.meetingDate || b.due).localeCompare(a.meetingDate || a.due)) : [];
   return (
     <section
       className="panel member-progress"
@@ -9073,7 +9720,10 @@ function MemberProgress({ member, progress }) {
             >
               <div className="member-progress-label">
                 <Icon name={icons[type]} size={15} />
-                <span>{M.LABELS[type]}</span>
+                {["Task", "Meet"].includes(type) ? (
+                  <button className="text-link" type="button"
+                    onClick={() => setDetailType(type)}>{M.LABELS[type]}</button>
+                ) : <span>{M.LABELS[type]}</span>}
               </div>
               <Progress
                 label={`${M.LABELS[type]} assigned event progress`}
@@ -9090,6 +9740,30 @@ function MemberProgress({ member, progress }) {
           );
         })}
       </div>
+      {detailType && (
+        <Modal title={`${M.LABELS[detailType]} · ${member.Name}`} onClose={() => setDetailType("")}>
+          {!detailEvents.length && <p className="muted">No assignments or completions recorded.</p>}
+          <ul className="progress-detail-list">
+            {detailEvents.map((event) => {
+              const state = M.eventState(event, member, today());
+              const attended = detailType === "Meet";
+              return (
+                <li key={event.key}>
+                  <div>
+                    <strong dir="auto">{event.title}</strong>
+                    {event.meetingDate && <small>{meetingSchedule(event)}</small>}
+                  </div>
+                  {event.archived && <span className="badge">Archived</span>}
+                  <span className={"badge " + (state.completed ? "success" : state.pending ? "warning" : "")}>
+                    {state.completed ? (attended ? "Attended" : "Completed") :
+                      state.pending ? "Pending review" : (attended ? "Attendance not recorded" : "Assigned")}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Modal>
+      )}
     </section>
   );
 }
@@ -9463,7 +10137,7 @@ function MemberProfile({ db, member, theme, analysis, onExport, onPrint }) {
           </div>
         )}
       </section>
-      <MemberProgress member={member} progress={progress} />
+      <MemberProgress key={M.memberKey(member)} db={db} member={member} progress={progress} />
       <section
         className="panel member-skill-matrix"
         data-testid="skill-matrix"
@@ -9681,6 +10355,39 @@ function Intelligence({
             </Empty>
           )}
         </div>
+      </div>
+    </>
+  );
+}
+function SubteamRail({ children, count }) {
+  const ref = useRef();
+  const [scrollable, setScrollable] = useState(false);
+  const hintId = React.useId();
+  useEffect(() => {
+    const node = ref.current;
+    const update = () => setScrollable(node.scrollWidth > node.clientWidth + 1);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [count]);
+  return (
+    <>
+      {scrollable && (
+        <p className="subteam-scroll-hint" id={hintId}>
+          <Icon name="move-horizontal" size={15} />
+          Scroll sideways to explore all subteams
+        </p>
+      )}
+      <div
+        ref={ref}
+        className="subteam-grid"
+        role="region"
+        aria-label="Subteam hierarchy"
+        aria-describedby={scrollable ? hintId : undefined}
+        tabIndex={scrollable ? 0 : undefined}
+      >
+        {children}
       </div>
     </>
   );
@@ -9981,7 +10688,7 @@ function Hierarchy({
           </div>
         </div>
       )}
-      <div className="subteam-grid" aria-label="Subteam hierarchy">
+      <SubteamRail count={visible.length}>
         {visible.map((t, index) => {
           const rows = structure.memberships.filter((r) => r.teamId === t.id);
           const leading = rows.filter((r) => r.role === "Leader"),
@@ -10043,7 +10750,7 @@ function Hierarchy({
             </section>
           );
         })}
-      </div>
+      </SubteamRail>
       {!visible.length && (
         <Empty title="No matching subteams">
           Choose All subteams or clear your search to explore the team.
@@ -10320,11 +11027,13 @@ function Activity({ db, member, admin, refreshing }) {
     addReference: "Added reference link",
     deleteReference: "Deleted reference link",
     moveTask: "Changed task status",
+    setTaskCompletion: "Updated personal task completion",
     completeEvent: "Submitted completion",
     updateSkillCompletion: "Updated skill result",
     revertCompletion: "Undid or withdrew completion",
     reviewSubmission: "Reviewed submission",
     addTaskLink: "Added task evidence",
+    addTaskAttachment: "Uploaded task attachment",
     removeTaskLink: "Removed task evidence",
     saveHierarchy: "Updated team distribution",
     saveSkillRequirements: "Updated required skills",
@@ -10347,6 +11056,7 @@ function Activity({ db, member, admin, refreshing }) {
               ? "telegram"
               : [
                     "completeEvent",
+                    "setTaskCompletion",
                     "revertCompletion",
                     "updateSkillCompletion",
                     "attendEvent",
@@ -10355,7 +11065,7 @@ function Activity({ db, member, admin, refreshing }) {
                 ? "submissions"
                 : row.Action === "reviewSubmission"
                   ? "reviews"
-                  : ["addTaskLink", "removeTaskLink"].includes(row.Action)
+                  : ["addTaskLink", "removeTaskLink", "addTaskAttachment"].includes(row.Action)
                     ? "evidence"
                     : "management";
           let summary = actionLabels[row.Action] || row.Action;

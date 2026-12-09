@@ -69,13 +69,14 @@ class DataAudit(unittest.TestCase):
         from openpyxl.utils import get_column_letter
         visible = lambda name: {c.value for c in workbook[name][1] if c.value and not workbook[name].column_dimensions[get_column_letter(c.column)].hidden}
         self.assertEqual(visible('Task'), {'Task Title', 'Task description', 'Assignees', 'Status', 'Due to Date', 'Archived', 'Deleted', 'Event ID'})
-        self.assertEqual(visible('Meet'), {'Meeting title', 'Date', 'Description', 'Attachments', 'Invited/Assigned', 'Logging Enabled', 'Due to Date', 'Archived', 'Deleted', 'Event ID'})
+        self.assertEqual(visible('Meet'), {'Meeting title', 'Date', 'Meeting Time', 'Obligation', 'Optional Attendees', 'Description', 'Attachments', 'Invited/Assigned', 'Logging Enabled', 'Due to Date', 'Archived', 'Deleted', 'Event ID'})
         self.assertEqual(visible('Learning'), {'Topic name', 'Link', 'Track Name', 'Obligability', 'Invited/Assigned', 'Due to Date', 'Description', 'Deleted', 'Event ID'})
         self.assertIn('Deleted', [c.value for c in workbook['Log'][1]])
         self.assertEqual(workbook['SkillEvents'].sheet_state, 'hidden')
         self.assertIn('Knowledge', [c.value for c in workbook['Team'][1]])
         self.assertIn('Skills', [c.value for c in workbook['Team'][1]])
         self.assertIn('Evidence Links', [c.value for c in workbook['Task'][1]])
+        self.assertIn('Task Attachments', [c.value for c in workbook['Task'][1]])
         self.assertIn('Active', [c.value for c in workbook['Team'][1]])
         guide = dict(workbook['Workbook Guide'].iter_rows(min_row=2, values_only=True))
         self.assertIn('Evidence is optional', guide['Course workflow'])

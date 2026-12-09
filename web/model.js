@@ -15,6 +15,9 @@ const HubModel = (() => {
       "description",
       "members",
       "date",
+      "time",
+      "obligation",
+      "optionalMembers",
       "link",
       "loggingEnabled",
       "due",
@@ -43,6 +46,9 @@ const HubModel = (() => {
     Meet: [
       "Meeting title",
       "Date",
+      "Meeting Time",
+      "Obligation",
+      "Optional Attendees",
       "Description",
       "Attachments",
       "Invited/Assigned",
@@ -67,10 +73,45 @@ const HubModel = (() => {
   const REVIEW_TYPES = ["Learning", "Meet"];
   const COMPLETION_STATES = ["Uncompleted", "Pending", "Completed"];
   const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
+  const TASK_ATTACHMENT_FORMATS = {
+    pdf: ["application/pdf", "JVBERi0"],
+    png: ["image/png", "iVBORw0KGgo"],
+    jpg: ["image/jpeg", "/9j/"],
+    jpeg: ["image/jpeg", "/9j/"],
+    gif: ["image/gif", "R0lGOD"],
+    md: ["text/markdown"],
+    txt: ["text/plain"],
+    csv: ["text/csv"],
+    docx: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "UEsDB"],
+    xlsx: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "UEsDB"],
+    pptx: ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "UEsDB"],
+  };
+  const TASK_ATTACHMENT_ACCEPT = Object.keys(TASK_ATTACHMENT_FORMATS)
+    .map((extension) => "." + extension).join(",");
   const completionStatus = (row) =>
     COMPLETION_STATES.includes(clean(row.Status))
       ? clean(row.Status)
       : "Completed";
+  function validateTaskAttachment(upload) {
+    const name = clean(upload?.name).replace(/[\\/\x00-\x1f]/g, "_");
+    const extension = name.split(".").pop().toLowerCase();
+    const format = Object.hasOwn(TASK_ATTACHMENT_FORMATS, extension)
+      ? TASK_ATTACHMENT_FORMATS[extension] : null;
+    assert(name.includes(".") && name.length <= 200 && format,
+      "Choose a PDF, Markdown, text, CSV, image or Office file.");
+    const [mimeType, signature] = format;
+    const base64 = upload.base64;
+    assert(typeof base64 === "string" && base64.length > 0 &&
+      base64.length <= Math.ceil(MAX_EVIDENCE_BYTES / 3) * 4 &&
+      base64.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(base64),
+      "Invalid attachment or file exceeds 10 MB.");
+    const size = (base64.length / 4) * 3 -
+      (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
+    assert(size > 0 && size <= MAX_EVIDENCE_BYTES &&
+      (!signature || base64.startsWith(signature)),
+      "The file contents do not match its extension or exceed 10 MB.");
+    return { name, mimeType, size };
+  }
   function validateUpload(upload) {
     assert(
       upload && typeof upload === "object",
@@ -157,6 +198,12 @@ const HubModel = (() => {
     })[norm(v).replace(/\s/g, "")] || "Pending";
   const dateOnly = (v) =>
     /^\d{4}-\d{2}-\d{2}/.test(clean(v)) ? clean(v).slice(0, 10) : "";
+  const validTime = (value) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+  const meetingTime = (row) => {
+    if (Object.hasOwn(row, "Meeting Time") && clean(row["Meeting Time"]))
+      return validTime(clean(row["Meeting Time"])) ? clean(row["Meeting Time"]) : "";
+    return /^\d{4}-\d{2}-\d{2}[T ]((?:[01]\d|2[0-3]):[0-5]\d)/.exec(clean(row.Date))?.[1] || "";
+  };
   const validDate = (v) =>
     /^\d{4}-\d{2}-\d{2}$/.test(clean(v)) &&
     !isNaN(Date.parse(v + "T00:00:00Z")) &&
@@ -442,6 +489,14 @@ const HubModel = (() => {
       return [];
     }
   }
+  function taskAttachments(row) {
+    try {
+      const files = JSON.parse(clean(row["Task Attachments"]) || "[]");
+      return Array.isArray(files) ? files : [];
+    } catch (_) {
+      return [];
+    }
+  }
   function references(db) {
     return (db.references || []).filter(
       (row) => !truth(row.Deleted) && clean(row.Title) && clean(row.URL),
@@ -450,7 +505,7 @@ const HubModel = (() => {
   function makeEvent(db, type, title, eventId, row, logs, log) {
     const assigned = clean(
       type === "Task"
-        ? row.Assignees
+        ? (row["Task Title"] ? row.Assignees : log?.["Invited/Assigned"])
         : row["Invited/Assigned"] || (log && log["Invited/Assigned"]),
     );
     const eligible = assigned
@@ -458,15 +513,15 @@ const HubModel = (() => {
       : type === "Task"
         ? []
         : activeTeam(db);
+    const legacyNames = logs.map((l) =>
+      clean(type === "Task" && truth(l["Legacy Captured"])
+        ? l["Legacy Completed"] : l["Attendees/Completed"]),
+    ).join("\n");
     const key = `${type}:${eventId}`;
     const completions = (db.completions || []).filter(
       (c) => clean(c["Event ID"]) === key,
     );
-    const legacyPeople = people(
-      db,
-      logs.map((l) => clean(l["Attendees/Completed"])).join("\n"),
-    );
-    // A legacy task status only describes the whole assignment. New task completion is per member.
+    const legacyPeople = people(db, legacyNames);
     const identity = (token) => {
       const m = resolveMember(db, token);
       return m ? memberKey(m) : "unmatched:" + norm(token);
@@ -481,7 +536,7 @@ const HubModel = (() => {
         : eligible.map(memberKey),
     );
     const completedIdentities = new Set(
-      list(logs.map((l) => clean(l["Attendees/Completed"])).join("\n"))
+      list(legacyNames)
         .filter(currentIdentity)
         .map(identity),
     );
@@ -500,15 +555,6 @@ const HubModel = (() => {
         completedIdentities.add(memberKey(m));
       } else if (!m && c.Name) completedIdentities.add(identity(c.Name));
     });
-    if (type === "Task") {
-      // Kanban status is the sole current completion state. Preserve old personal logs as history.
-      completed.clear();
-      completedIdentities.clear();
-      if (status(row.Status) === "Completed") {
-        eligible.forEach((m) => completed.add(memberKey(m)));
-        eligibleIdentities.forEach((key) => completedIdentities.add(key));
-      }
-    }
     const due = dateOnly(
       row["Due to Date"] ||
         (log && log["Due to Date"]) ||
@@ -523,6 +569,7 @@ const HubModel = (() => {
         type === "Task"
           ? taskLinks(row).filter((link) => link.active !== false)
           : [],
+      attachments: type === "Task" ? taskAttachments(row) : [],
       title,
       row,
       log,
@@ -541,6 +588,11 @@ const HubModel = (() => {
       deleted: truth(row.Deleted) || logs.some((item) => truth(item.Deleted)),
       requirement: truth(row.Requirement),
       meetingDate: type === "Meet" ? dateOnly(row.Date) : "",
+      meetingTime: type === "Meet" ? meetingTime(row) : "",
+      obligation: type === "Meet" && norm(row.Obligation) === "optional"
+        ? "Optional" : "Mandatory",
+      optionalMembers: new Set(type === "Meet"
+        ? people(db, row["Optional Attendees"]).map(memberKey) : []),
       loggingEnabled: type !== "Meet" || truth(row["Logging Enabled"]),
       targetSkill: clean(
         row["Target Skill"] || (type === "Learning" ? row.Skill : ""),
@@ -549,9 +601,7 @@ const HubModel = (() => {
         clean(row["Skill Category"]) ||
         ratingCategory(db, row["Target Skill"] || title),
       unresolved: list(assigned).filter((t) => !resolveMember(db, t)),
-      legacyCompletions: list(
-        logs.map((l) => clean(l["Attendees/Completed"])).join("\n"),
-      ).filter((t) => !resolveMember(db, t)),
+      legacyCompletions: list(legacyNames).filter((t) => !resolveMember(db, t)),
     };
   }
   function pendingReviews(db, eventRows = events(db)) {
@@ -591,9 +641,7 @@ const HubModel = (() => {
         eligible &&
         !completed &&
         !pending &&
-        !closed &&
-        !event.archived &&
-        !loggingDisabled,
+        (event.type === "Task" || (!closed && !event.archived && !loggingDisabled)),
       label: completed
         ? "Completed by you"
         : pending
@@ -1003,11 +1051,36 @@ const HubModel = (() => {
         .filter(Boolean)
         .join("\n");
     };
-    if (action === "completeEvent" || action === "updateSkillCompletion") {
+    if (action === "setTaskCompletion") {
+      const e = find();
+      assert(e.type === "Task", "Personal task completion belongs to a task.");
+      const state = eventState(e, member, today);
+      assert(state.eligible, "Only task assignees can record their own completion.");
+      assert(typeof payload.completed === "boolean", "Choose a completion state.");
+      if (state.completed === payload.completed)
+        return { db: input, unchanged: true };
+      if (db.tasks?.includes(e.row)) e.row["Event ID"] = e.id;
+      db.completions.push({
+        "Submission ID": newId("task-completion"),
+        Timestamp: now,
+        "Event Type": e.type,
+        "Event ID": e.key,
+        "Event Name": e.title,
+        "Member ID": memberKey(member),
+        Name: clean(member.Name),
+        Email: norm(member.Mail),
+        Status: payload.completed ? "Completed" : "Uncompleted",
+        "Status Changed At": now,
+        "Status Changed By": norm(member.Mail),
+      });
+      syncLog(e);
+      target = e.title;
+      details = { member: memberKey(member), completed: payload.completed };
+    } else if (action === "completeEvent" || action === "updateSkillCompletion") {
       const e = find();
       assert(
         e.type !== "Task",
-        "Update task status using the Kanban board or status dropdown.",
+        "Use your personal completion toggle on the task card.",
       );
       target = e.title;
       if (
@@ -1157,6 +1230,45 @@ const HubModel = (() => {
       });
       syncLog(e);
       target = e.title;
+    } else if (action === "addTaskAttachment") {
+      const event = find();
+      assert(event.type === "Task", "Attachments belong to a task.");
+      assert(admin || eventState(event, member, today).eligible,
+        "Only task assignees or admins can upload attachments.");
+      assert(!event.archived, "Restore this task before adding an attachment.");
+      const file = validateTaskAttachment(payload.upload);
+      const label = safeText(payload.label);
+      assert(label.length <= 120, "Keep the attachment label within 120 characters.");
+      const storage = clean(event.row["Task Attachments"]) || "[]";
+      const files = JSON.parse(storage);
+      assert(Array.isArray(files), "Existing task attachments could not be read.");
+      const attachmentId = newId("task-attachment");
+      const previous = files.find((item) => item.id === attachmentId);
+      if (previous) {
+        assert(previous.memberId === memberKey(member), "This attachment ID is already in use.");
+        return { db: input, unchanged: true };
+      }
+      files.push({
+        id: attachmentId,
+        ...file,
+        label,
+        memberId: memberKey(member),
+        uploader: clean(member.Name),
+        timestamp: now,
+      });
+      assert(JSON.stringify(files).length <= 40000,
+        "This task's attachment list is full.");
+      event.row["Task Attachments"] = JSON.stringify(files);
+      if (!(db.tasks || []).includes(event.row)) {
+        db.tasks = db.tasks || [];
+        event.row.Assignees = event.eligible.map((person) => clean(person.Name)).join("\n");
+        event.row.Status = status(event.row.Status);
+        db.tasks.push(event.row);
+      }
+      event.row["Event ID"] = event.id;
+      event.row["Task Title"] = event.title;
+      target = event.title;
+      details = { attachment: attachmentId, name: file.name };
     } else if (["addTaskLink", "removeTaskLink"].includes(action)) {
       const event = find();
       assert(event.type === "Task", "Evidence links belong to a task.");
@@ -1283,11 +1395,26 @@ const HubModel = (() => {
           );
         }
         if (type === "Meet") {
+          const time = payload.time === undefined
+            ? meetingTime(row) : clean(payload.time);
+          assert(!time || validTime(time), "Choose a valid meeting time.");
           row.Date =
             payload.date === undefined
               ? dateOnly(row.Date)
               : clean(payload.date);
           assert(validDate(row.Date), "Choose a valid meeting date.");
+          row["Meeting Time"] = time;
+          row.Obligation = payload.obligation || existing?.obligation || "Mandatory";
+          assert(["Mandatory", "Optional"].includes(row.Obligation),
+            "Choose whether the meeting is mandatory or optional.");
+          const optional = payload.optionalMembers === undefined
+            ? [...(existing?.optionalMembers || [])] : list(payload.optionalMembers);
+          const selected = new Set(people(db, assigned).map(memberKey));
+          if (payload.optionalMembers !== undefined)
+            assert(optional.every((key) => selected.has(key)),
+              "Only invited members can be marked optional.");
+          row["Optional Attendees"] = [...new Set(optional)]
+            .filter((key) => selected.has(key)).join("\n");
           row.Attachments = safeText(payload.link);
           assert(
             payload.loggingEnabled === undefined ||
@@ -1673,8 +1800,10 @@ const HubModel = (() => {
     REVIEW_TYPES,
     COMPLETION_STATES,
     MAX_EVIDENCE_BYTES,
+    TASK_ATTACHMENT_ACCEPT,
     completionStatus,
     validateUpload,
+    validateTaskAttachment,
     LABELS,
     TABLES,
     TITLES,
@@ -1706,6 +1835,7 @@ const HubModel = (() => {
     eventByKey,
     pendingReviews,
     taskLinks,
+    taskAttachments,
     references,
     failureActivity,
     eventState,

@@ -42,6 +42,10 @@ const dateLabel = (value) => {
         year: "numeric",
       });
 };
+const meetingSchedule = (event) =>
+  dateLabel(event.meetingDate) + (event.meetingTime ? ` · ${event.meetingTime} Cairo` : "");
+const meetingOrder = (a, b) =>
+  a.meetingDate.localeCompare(b.meetingDate) || a.meetingTime.localeCompare(b.meetingTime);
 const saveBlob = (blob, name) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -149,6 +153,7 @@ function Heading({ eyebrow, title, description, children, hero = false }) {
 }
 function Modal({ title, onClose, children, busy = false }) {
   const ref = useRef();
+  const titleId = React.useId();
   useEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
@@ -157,7 +162,7 @@ function Modal({ title, onClose, children, busy = false }) {
   return (
     <dialog
       ref={ref}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) onClose();
@@ -167,7 +172,7 @@ function Modal({ title, onClose, children, busy = false }) {
       }}
     >
       <div className="dialog-header">
-        <h2 id="dialog-title">{title}</h2>
+        <h2 id={titleId} dir="auto">{title}</h2>
         <Button
           icon="x"
           className="icon-button ghost"
@@ -179,6 +184,23 @@ function Modal({ title, onClose, children, busy = false }) {
       <div className="dialog-body">{children}</div>
     </dialog>
   );
+}
+function Markdown({ text }) {
+  if (!text.trim()) return <p className="muted">No description yet.</p>;
+  if (!window.marked || !window.DOMPurify)
+    return <div className="markdown-content plain" dir="auto">{text}</div>;
+  const content = document.createElement("div");
+  content.append(window.DOMPurify.sanitize(window.marked.parse(text, { breaks: true }), {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ["form", "button", "style"],
+    FORBID_ATTR: ["style", "id", "name"],
+    RETURN_DOM_FRAGMENT: true,
+  }));
+  content.querySelectorAll("a[href]").forEach((link) => {
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+  });
+  return <div className="markdown-content" dir="auto" dangerouslySetInnerHTML={{ __html: content.innerHTML }} />;
 }
 function Chart({ options, theme }) {
   const ref = useRef();
@@ -315,6 +337,7 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
   const [newId] = useState(newRequestId);
   const row = event ? event.row : {};
   const [memberSearch, setMemberSearch] = useState("");
+  const [previewDescription, setPreviewDescription] = useState(false);
   const [draft, setDraft] = useState(() => ({
     key: event?.key || "",
     type,
@@ -323,11 +346,14 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
     due: event?.due || "",
     members: event ? event.eligible.map(M.memberKey) : db.team.map(M.memberKey),
     status: M.status(row.Status),
-    date: M.dateOnly(row.Date),
+    date: event?.meetingDate || "",
+    time: event?.meetingTime || "",
+    optionalMembers: [...(event?.optionalMembers || [])],
     loggingEnabled: event?.loggingEnabled || false,
     link: row.Link || row.Attachments || "",
     trackName: row["Track Name"] || "",
-    obligation: row.Obligability || "Optional",
+    obligation: type === "Meet"
+      ? event?.obligation || "Mandatory" : row.Obligability || "Optional",
   }));
   const field = (key, label, props = {}) => (
     <label className={"field " + (props.full ? "full" : "")}>
@@ -367,22 +393,29 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
             full: true,
             maxLength: 240,
           })}
-          <label className="field full">
-            Description
-            <textarea
-              aria-label="Description"
-              value={draft.description}
-              onChange={(e) =>
-                setDraft({ ...draft, description: e.target.value })
-              }
-              maxLength={16000}
-              placeholder={
-                type === "Task"
-                  ? "What needs to be done?"
-                  : "A short note for participants (optional)"
-              }
-            />
-          </label>
+          <div className="field full">
+            <div className="row spread">
+              <label htmlFor="event-description">Description</label>
+              {type === "Task" && (
+                <Button type="button" className="small" icon={previewDescription ? "pencil" : "eye"}
+                  aria-pressed={previewDescription}
+                  onClick={() => setPreviewDescription(!previewDescription)}>
+                  {previewDescription ? "Edit description" : "Preview Markdown"}
+                </Button>
+              )}
+            </div>
+            {previewDescription ? <Markdown text={draft.description} /> : (
+              <textarea
+                id="event-description"
+                value={draft.description}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                maxLength={16000}
+                placeholder={type === "Task"
+                  ? "What needs to be done? Markdown is supported."
+                  : "A short note for participants (optional)"}
+              />
+            )}
+          </div>
           {type === "Task" && (
             <>
               <label className="field">
@@ -404,9 +437,16 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
           {type === "Meet" && (
             <>
               {field("date", "Meeting date", { type: "date", required: true })}
-              {field("link", "Meeting link or location", {
-                placeholder: "Call URL or meeting location",
-              })}
+              {field("time", "Meeting time (Cairo)", { type: "time", required: !event })}
+              <label className="field">
+                Meeting obligation
+                <select value={draft.obligation}
+                  onChange={(e) => setDraft({ ...draft, obligation: e.target.value })}>
+                  <option>Mandatory</option>
+                  <option>Optional</option>
+                </select>
+              </label>
+              {field("link", "Meeting link or location", { placeholder: "Call URL or meeting location" })}
               <label className="meeting-logging-toggle full">
                 <input
                   type="checkbox"
@@ -488,7 +528,7 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
                 <button
                   type="button"
                   className="text-link"
-                  onClick={() => setDraft({ ...draft, members: [] })}
+                  onClick={() => setDraft({ ...draft, members: [], optionalMembers: [] })}
                 >
                   Clear
                 </button>
@@ -508,22 +548,40 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
                 )
                 .map((m) => {
                   const key = M.memberKey(m);
+                  const selected = draft.members.includes(key);
                   return (
-                    <label className="check-label" key={key}>
+                    <div className="member-picker-row" key={key}>
+                    <label className="check-label">
                       <input
                         type="checkbox"
-                        checked={draft.members.includes(key)}
+                        checked={selected}
                         onChange={(e) =>
                           setDraft({
                             ...draft,
                             members: e.target.checked
                               ? [...draft.members, key]
                               : draft.members.filter((v) => v !== key),
+                            optionalMembers: e.target.checked
+                              ? draft.optionalMembers : draft.optionalMembers.filter((v) => v !== key),
                           })
                         }
                       />
                       <span dir="auto">{m.Name}</span>
                     </label>
+                    {type === "Meet" && selected && (
+                      <select className="member-obligation"
+                        aria-label={`Attendance obligation for ${m.Name}`}
+                        value={draft.optionalMembers.includes(key) ? "Optional" : "Mandatory"}
+                        onChange={(e) => setDraft({
+                          ...draft,
+                          optionalMembers: e.target.value === "Optional"
+                            ? [...draft.optionalMembers, key] : draft.optionalMembers.filter((v) => v !== key),
+                        })}>
+                        <option>Mandatory</option>
+                        <option>Optional</option>
+                      </select>
+                    )}
+                    </div>
                   );
                 })}
             </div>
@@ -845,20 +903,11 @@ function ReviewQueue({ db, type, eventId = "", onReview, busy }) {
       row["Event Type"] === type && (!eventId || row["Event ID"] === eventId),
   );
   return (
-    <section className="panel review-queue" aria-label="Admin review queue">
-      <div className="row spread">
-        <div>
-          <span className="eyebrow">Admin review</span>
-          <h2>
-            {type === "Meet" ? "Attendance approvals" : "Course approvals"}
-          </h2>
-          <p className="muted">
-            Open a submission, then approve completion or return it with
-            feedback. You can also review your own submissions.
-          </p>
-        </div>
+    <details className="panel review-queue" aria-label="Admin review queue" open={eventId ? true : undefined}>
+      <summary className="review-summary">
+        <strong>Admin review · {type === "Meet" ? "Attendance" : "Courses"}</strong>
         <span className="badge warning">{rows.length} pending</span>
-      </div>
+      </summary>
       {!rows.length ? (
         <p className="muted">
           New{" "}
@@ -886,16 +935,66 @@ function ReviewQueue({ db, type, eventId = "", onReview, busy }) {
           ))}
         </div>
       )}
-    </section>
+    </details>
+  );
+}
+function TaskAttachmentEditor({ event, onSave, onClose }) {
+  const [label, setLabel] = useState("");
+  const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
+  const [newId] = useState(newRequestId);
+  return (
+    <Modal title="Upload task attachment" onClose={onClose} busy={reading}>
+      <form className="stack" onSubmit={async (e) => {
+        e.preventDefault();
+        const file = e.currentTarget.elements.file.files[0];
+        if (!file || reading) return;
+        setReading(true);
+        setError("");
+        try {
+          if (file.size > M.MAX_EVIDENCE_BYTES) throw new Error("Choose a file up to 10 MB.");
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error("The file could not be read."));
+            reader.readAsDataURL(file);
+          });
+          const upload = { name: file.name, base64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
+          M.validateTaskAttachment(upload);
+          if (await onSave("addTaskAttachment", { key: event.key, upload, label, newId }))
+            onClose();
+          else setError("The attachment could not be queued. Check the file and try again.");
+        } catch (err) {
+          setError(err.message);
+        } finally {
+          setReading(false);
+        }
+      }}>
+        <label className="field">File
+          <input type="file" name="file" accept={M.TASK_ATTACHMENT_ACCEPT} required disabled={reading} />
+        </label>
+        <small className="muted">PDF, PNG, JPG, GIF, Markdown, text, CSV and Office files up to 10 MB.</small>
+        <label className="field">Label (optional)
+          <input className="input" value={label} maxLength={120} disabled={reading}
+            onChange={(e) => setLabel(e.target.value)} />
+        </label>
+        {error && <Notice kind="error">{error}</Notice>}
+        <div className="dialog-footer">
+          <Button type="submit" className="primary" icon="upload" disabled={reading}>Upload file</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 function TaskEvidence({ event, member, admin, onSave, busy, children }) {
   const [open, setOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef(newRequestId());
   const links = event.links || [];
+  const files = event.attachments;
   const canAdd =
     member &&
     (admin ||
@@ -932,7 +1031,7 @@ function TaskEvidence({ event, member, admin, onSave, busy, children }) {
       )}
     </li>
   );
-  if (!canAdd && !links.length && !children) return null;
+  if (!canAdd && !links.length && !files.length && !children) return null;
   return (
     <section
       className="task-evidence"
@@ -953,6 +1052,32 @@ function TaskEvidence({ event, member, admin, onSave, busy, children }) {
           </Button>
         )}
       </div>
+      {canAdd && (
+        <Button className="small" icon="paperclip" disabled={busy}
+          onClick={() => setUploadOpen(true)}>Upload attachment</Button>
+      )}
+      {files.length > 0 && (
+        <ul className="task-attachment-list" aria-label="Task attachments">
+          {files.map((file) => {
+            const url = IS_LOCAL && file.fileId?.startsWith("local-")
+              ? LocalHub.fileUrl(file.id) : safeUrl(file.url);
+            return (
+              <li key={file.id}>
+                <div>
+                  {url ? (
+                    <a href={url} target="_blank" rel="noopener noreferrer" title={file.name}>
+                      <Icon name="paperclip" size={13} />
+                      <bdi>{file.label || file.name}</bdi>
+                    </a>
+                  ) : <span>{file.label || file.name} · {file.fileId ? "Unavailable" : "Uploading…"}</span>}
+                  {file.uploader && <small>Uploaded by <bdi>{file.uploader}</bdi></small>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {uploadOpen && <TaskAttachmentEditor event={event} onSave={onSave} onClose={() => setUploadOpen(false)} />}
       {links.length > 0 && <ul>{links.slice(-3).reverse().map(render)}</ul>}
       {links.length > 3 && (
         <details>
@@ -1290,6 +1415,109 @@ function EventTools({
     </div>
   );
 }
+function TaskAssignees({ event, member, onSetCompletion, busy }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = React.useId();
+  const viewer = member && M.memberKey(member);
+  const entries = [
+    ...event.eligible.map((person) => ({
+      key: M.memberKey(person),
+      name: person.Name,
+    })),
+    ...event.unresolved.map((name) => ({
+      key: "unmatched:" + M.norm(name),
+      name,
+      unmatched: true,
+    })),
+  ];
+  const assignees = [
+    ...new Map(entries.map((person) => [person.key, person])).values(),
+  ];
+  const shown = (person, index) => index < 3 || (person.key === viewer && !!onSetCompletion);
+  const remaining = assignees.filter((person, index) => !shown(person, index)).length;
+  return (
+    <section
+      className="task-assignees"
+      aria-label={`Task assignees for ${event.title}`}
+    >
+      <div className="task-assignee-heading">
+        <span className="meta">
+          <Icon name="users" size={13} />
+          Assignees
+        </span>
+        {remaining > 0 && (
+          <button
+            type="button"
+            className="task-assignee-toggle"
+            aria-label={`${expanded ? "Show fewer" : "Show more"} assignees for ${event.title}`}
+            aria-expanded={expanded}
+            aria-controls={listId}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? "Show less" : `+${remaining} more`}
+            <Icon name={expanded ? "chevron-up" : "chevron-down"} size={13} />
+          </button>
+        )}
+      </div>
+      {assignees.length ? (
+        <ul className="task-assignee-list" id={listId}>
+          {assignees.filter((person, index) => expanded || shown(person, index)).map((person) => (
+            <li key={person.key} title={person.name}
+              className={person.key === viewer && onSetCompletion ? "own-task-assignment" : ""}>
+              <bdi>{person.name}</bdi>
+              {person.unmatched && <small>Not linked</small>}
+              {!person.unmatched && (person.key === viewer && onSetCompletion ? (
+                <button type="button" className="personal-task-toggle" role="switch"
+                  aria-label={`My completion for ${event.title}`}
+                  aria-checked={event.completed.has(person.key)}
+                  disabled={busy}
+                  onClick={() => onSetCompletion("setTaskCompletion", {
+                    key: event.key,
+                    completed: !event.completed.has(person.key),
+                  })}>
+                  <Icon name={event.completed.has(person.key) ? "check-circle-2" : "circle"} size={14} />
+                  {event.completed.has(person.key) ? "Completed" : "Mark complete"}
+                </button>
+              ) : event.completed.has(person.key) && <small className="task-person-done">Completed</small>)}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="meta">No assignees</p>
+      )}
+    </section>
+  );
+}
+function MeetingAttendance({ event }) {
+  return (
+    <>
+      <p className="muted">{event.totalCompleted} of {event.totalEligible} invited members attended.</p>
+      {!event.totalEligible && <p className="muted">No invitees recorded.</p>}
+      <ul className="progress-detail-list">
+        {event.eligible.map((person) => {
+          const state = M.eventState(event, person, today());
+          return (
+            <li key={M.memberKey(person)}>
+              <strong dir="auto">{person.Name}</strong>
+              <span className={"badge meeting-obligation " + (event.optionalMembers.has(M.memberKey(person)) ? "optional" : "mandatory")}>
+                {event.optionalMembers.has(M.memberKey(person)) ? "Optional" : "Mandatory"}
+              </span>
+              <span className={"badge " + (state.completed ? "success" : state.pending ? "warning" : "")}>
+                {state.completed ? "Attended" : state.pending ? "Pending review" : "Not recorded"}
+              </span>
+            </li>
+          );
+        })}
+        {[...new Set(event.unresolved)].map((name) => (
+          <li key={name}>
+            <strong dir="auto">{name}</strong>
+            <span className="badge">{event.legacyCompletions.some((token) => M.norm(token) === M.norm(name)) ? "Attended · Not linked" : "Not linked"}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 function EventCard({
   event,
   member,
@@ -1311,6 +1539,7 @@ function EventCard({
   busy: pageBusy,
   syncJob = null,
 }) {
+  const [overlay, setOverlay] = useState("");
   const busy = pageBusy || !!syncJob;
   const state = M.eventState(event, member, today());
   const done = event.totalCompleted;
@@ -1338,7 +1567,8 @@ function EventCard({
         "event-card " +
         (isDone ? "completed " : "") +
         (state.pending ? "pending-review " : "") +
-        (state.upcoming ? "upcoming-meeting" : "")
+        (state.upcoming ? "upcoming-meeting " : "") +
+        (event.type === "Meet" ? "meeting-" + event.obligation.toLowerCase() : "")
       }
       data-event-type={event.type}
       draggable={event.type === "Task" && admin && !busy}
@@ -1382,6 +1612,9 @@ function EventCard({
                   : event.type}
           </span>
           {event.archived && <span className="badge">Archived</span>}
+          {event.type === "Meet" && (
+            <span className={"badge meeting-obligation " + event.obligation.toLowerCase()}>{event.obligation}</span>
+          )}
           {event.requirement && (
             <span className="badge" aria-label="Required project skill">
               Required
@@ -1401,6 +1634,8 @@ function EventCard({
         />
       </div>
       <h3 dir="auto">{event.title}</h3>
+      {event.type === "Task" && <TaskAssignees event={event} member={member}
+        onSetCompletion={syncJob ? undefined : onTaskLink} busy={busy} />}
       {event.type === "Meet" && (
         <div
           className={"meeting-schedule " + (state.upcoming ? "upcoming" : "")}
@@ -1408,7 +1643,7 @@ function EventCard({
           <Icon name="calendar-days" size={16} />
           <strong>
             {event.meetingDate
-              ? dateLabel(event.meetingDate)
+              ? meetingSchedule(event)
               : "Date to be confirmed"}
           </strong>
           <small>
@@ -1451,12 +1686,11 @@ function EventCard({
         <p className="review-hint">Progress updates after admin approval.</p>
       )}
       {pending.length > 0 && onReview && (
-        <div className="event-review-action">
-          <span>
-            {pending.length}{" "}
-            {pending.length === 1 ? "submission needs" : "submissions need"}{" "}
-            your approval
-          </span>
+        <details className="event-review-action">
+          <summary className="review-summary">
+            <strong>Admin review</strong>
+            <span className="badge warning">{pending.length} pending</span>
+          </summary>
           <Button
             className="small primary"
             icon="clipboard-check"
@@ -1466,7 +1700,7 @@ function EventCard({
           >
             {event.type === "Meet" ? "Review attendance" : "Review completions"}
           </Button>
-        </div>
+        </details>
       )}
       {state.submission?.["Review Note"] && (
         <p className="review-hint" dir="auto">
@@ -1474,7 +1708,15 @@ function EventCard({
         </p>
       )}
       {state.submission && <EvidenceLink row={state.submission} />}
-      {event.description && (
+      {event.type === "Task" && event.description && (
+        <div className="card-description">
+          <p className="description" dir="auto">{event.description}</p>
+          <button className="text-link description-toggle" type="button"
+            aria-label={`Preview description for ${event.title}`}
+            onClick={() => setOverlay("description")}>Preview description</button>
+        </div>
+      )}
+      {event.type !== "Task" && event.description && (
         <CardDescription text={event.description} title={event.title} />
       )}
       <div className="event-metadata">
@@ -1521,10 +1763,17 @@ function EventCard({
       </div>
       {!event.requirement && (
         <div className="event-progress-summary">
-          <span className="meta">
-            <Icon name="users" size={13} />
-            {done} / {event.totalEligible} completed
-          </span>
+          {event.type === "Meet" ? (
+            <button className="text-link" type="button" onClick={() => setOverlay("attendance")}
+              aria-label={`View attendance progress for ${event.title}`}>
+              <Icon name="users" size={13} />
+              {done} / {event.totalEligible} attended
+            </button>
+          ) : (
+            <span className="meta"><Icon name="users" size={13} />
+              {done} / {event.totalEligible} completed
+            </span>
+          )}
           {event.totalEligible > 0 && (
             <Progress
               label={`${event.title} team completion`}
@@ -1649,6 +1898,12 @@ function EventCard({
           </TaskEvidence>
         )}
       </footer>
+      {overlay && (
+        <Modal title={overlay === "attendance" ? `Attendance · ${event.title}` : event.title}
+          onClose={() => setOverlay("")}>
+          {overlay === "attendance" ? <MeetingAttendance event={event} /> : <Markdown text={event.description} />}
+        </Modal>
+      )}
     </article>
   );
 }
@@ -1681,8 +1936,8 @@ function EventTab({
     [db.activity],
   );
   const telegramDeliveries = useMemo(
-    () => HubTelegram.deliveries(db),
-    [db.activity],
+    () => HubTelegram.deliveries(db, db.telegram?.chatId),
+    [db.activity, db.telegram?.chatId],
   );
   const confirmed = M.events(db).filter((e) => e.type === type);
   const drafts = jobs.filter(
@@ -1729,7 +1984,9 @@ function EventTab({
           ? onTelegramPreview
           : undefined
       }
-      telegramStatus={telegramDeliveries.get(e.key)?.status || ""}
+      telegramStatus={HubTelegram.currentDelivery(
+        telegramDeliveries.get(e.key), HubTelegram.announcementState(M, e),
+      )?.status || ""}
       onArchive={onArchive}
       onDelete={onDelete}
       onMove={onMove}
@@ -1751,8 +2008,8 @@ function EventTab({
         description={
           type === "Task"
             ? admin
-              ? "Move tasks between columns or choose a status. Progress follows the task's board status."
-              : "Track your assigned work and its current board status."
+              ? "Manage board status and see each assignee’s completion."
+              : "Mark your own work complete directly on each assigned task."
             : M.REVIEW_TYPES.includes(type)
               ? "Submit your work, track its review, and update it whenever needed. Only approved records count toward progress."
               : `Manage ${M.LABELS[type].toLowerCase()} and record your own completion here. Progress counts only eligible members.`
@@ -1895,9 +2152,7 @@ function EventTab({
                 (e) => M.eventState(e, member, today()).upcoming === upcoming,
               )
               .sort((a, b) =>
-                upcoming
-                  ? a.meetingDate.localeCompare(b.meetingDate)
-                  : b.meetingDate.localeCompare(a.meetingDate),
+                upcoming ? meetingOrder(a, b) : meetingOrder(b, a),
               );
             if (!rows.length) return null;
             return (
@@ -1998,7 +2253,7 @@ function Overview({ db, member, onNavigate }) {
   const pending = stages.find((s) => s.status === "Pending").count;
   const upcoming = own
     .filter((e) => M.eventState(e, member, today()).upcoming)
-    .sort((a, b) => a.meetingDate.localeCompare(b.meetingDate));
+    .sort(meetingOrder);
   const strengths = member
     ? M.skillGroups(db, member, all)
         .filter((g) => M.PROJECT_FIELDS.includes(g.name))
@@ -2307,7 +2562,7 @@ function Overview({ db, member, onNavigate }) {
               </h3>
               <p className="muted">
                 {upcoming.length
-                  ? dateLabel(upcoming[0].meetingDate)
+                  ? meetingSchedule(upcoming[0])
                   : "Your next scheduled team meeting will appear here."}
               </p>
               <Button className="small" onClick={() => onNavigate("Meet")}>
@@ -2599,7 +2854,14 @@ function SkillsPage({
     </>
   );
 }
-function MemberProgress({ member, progress }) {
+function MemberProgress({ db, member, progress }) {
+  const [detailType, setDetailType] = useState("");
+  const key = M.memberKey(member);
+  const detailEvents = detailType ? M.events(db, { types: [detailType] })
+    .filter((event) => event.completed.has(key) ||
+      (!event.archived && event.eligible.some((person) => M.memberKey(person) === key)))
+    .sort((a, b) => Number(b.completed.has(key)) - Number(a.completed.has(key)) ||
+      (b.meetingDate || b.due).localeCompare(a.meetingDate || a.due)) : [];
   return (
     <section
       className="panel member-progress"
@@ -2636,7 +2898,10 @@ function MemberProgress({ member, progress }) {
             >
               <div className="member-progress-label">
                 <Icon name={icons[type]} size={15} />
-                <span>{M.LABELS[type]}</span>
+                {["Task", "Meet"].includes(type) ? (
+                  <button className="text-link" type="button"
+                    onClick={() => setDetailType(type)}>{M.LABELS[type]}</button>
+                ) : <span>{M.LABELS[type]}</span>}
               </div>
               <Progress
                 label={`${M.LABELS[type]} assigned event progress`}
@@ -2653,6 +2918,30 @@ function MemberProgress({ member, progress }) {
           );
         })}
       </div>
+      {detailType && (
+        <Modal title={`${M.LABELS[detailType]} · ${member.Name}`} onClose={() => setDetailType("")}>
+          {!detailEvents.length && <p className="muted">No assignments or completions recorded.</p>}
+          <ul className="progress-detail-list">
+            {detailEvents.map((event) => {
+              const state = M.eventState(event, member, today());
+              const attended = detailType === "Meet";
+              return (
+                <li key={event.key}>
+                  <div>
+                    <strong dir="auto">{event.title}</strong>
+                    {event.meetingDate && <small>{meetingSchedule(event)}</small>}
+                  </div>
+                  {event.archived && <span className="badge">Archived</span>}
+                  <span className={"badge " + (state.completed ? "success" : state.pending ? "warning" : "")}>
+                    {state.completed ? (attended ? "Attended" : "Completed") :
+                      state.pending ? "Pending review" : (attended ? "Attendance not recorded" : "Assigned")}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Modal>
+      )}
     </section>
   );
 }
@@ -3026,7 +3315,7 @@ function MemberProfile({ db, member, theme, analysis, onExport, onPrint }) {
           </div>
         )}
       </section>
-      <MemberProgress member={member} progress={progress} />
+      <MemberProgress key={M.memberKey(member)} db={db} member={member} progress={progress} />
       <section
         className="panel member-skill-matrix"
         data-testid="skill-matrix"
@@ -3244,6 +3533,39 @@ function Intelligence({
             </Empty>
           )}
         </div>
+      </div>
+    </>
+  );
+}
+function SubteamRail({ children, count }) {
+  const ref = useRef();
+  const [scrollable, setScrollable] = useState(false);
+  const hintId = React.useId();
+  useEffect(() => {
+    const node = ref.current;
+    const update = () => setScrollable(node.scrollWidth > node.clientWidth + 1);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [count]);
+  return (
+    <>
+      {scrollable && (
+        <p className="subteam-scroll-hint" id={hintId}>
+          <Icon name="move-horizontal" size={15} />
+          Scroll sideways to explore all subteams
+        </p>
+      )}
+      <div
+        ref={ref}
+        className="subteam-grid"
+        role="region"
+        aria-label="Subteam hierarchy"
+        aria-describedby={scrollable ? hintId : undefined}
+        tabIndex={scrollable ? 0 : undefined}
+      >
+        {children}
       </div>
     </>
   );
@@ -3544,7 +3866,7 @@ function Hierarchy({
           </div>
         </div>
       )}
-      <div className="subteam-grid" aria-label="Subteam hierarchy">
+      <SubteamRail count={visible.length}>
         {visible.map((t, index) => {
           const rows = structure.memberships.filter((r) => r.teamId === t.id);
           const leading = rows.filter((r) => r.role === "Leader"),
@@ -3606,7 +3928,7 @@ function Hierarchy({
             </section>
           );
         })}
-      </div>
+      </SubteamRail>
       {!visible.length && (
         <Empty title="No matching subteams">
           Choose All subteams or clear your search to explore the team.
@@ -3883,11 +4205,13 @@ function Activity({ db, member, admin, refreshing }) {
     addReference: "Added reference link",
     deleteReference: "Deleted reference link",
     moveTask: "Changed task status",
+    setTaskCompletion: "Updated personal task completion",
     completeEvent: "Submitted completion",
     updateSkillCompletion: "Updated skill result",
     revertCompletion: "Undid or withdrew completion",
     reviewSubmission: "Reviewed submission",
     addTaskLink: "Added task evidence",
+    addTaskAttachment: "Uploaded task attachment",
     removeTaskLink: "Removed task evidence",
     saveHierarchy: "Updated team distribution",
     saveSkillRequirements: "Updated required skills",
@@ -3910,6 +4234,7 @@ function Activity({ db, member, admin, refreshing }) {
               ? "telegram"
               : [
                     "completeEvent",
+                    "setTaskCompletion",
                     "revertCompletion",
                     "updateSkillCompletion",
                     "attendEvent",
@@ -3918,7 +4243,7 @@ function Activity({ db, member, admin, refreshing }) {
                 ? "submissions"
                 : row.Action === "reviewSubmission"
                   ? "reviews"
-                  : ["addTaskLink", "removeTaskLink"].includes(row.Action)
+                  : ["addTaskLink", "removeTaskLink", "addTaskAttachment"].includes(row.Action)
                     ? "evidence"
                     : "management";
           let summary = actionLabels[row.Action] || row.Action;

@@ -23,6 +23,8 @@
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/apexcharts@4.5.0/dist/apexcharts.min.js"></script>
     <script src="https://unpkg.com/docx@9.5.1/dist/index.iife.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@18.4.1/lib/marked.umd.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js"></script>
     <style>
       .reference-toolbar {
   margin-bottom: 24px;
@@ -155,9 +157,30 @@
   margin-bottom: 24px;
   border-top: 3px solid var(--accent);
 }
-.review-queue h2 {
-  margin: 6px 0;
-  font-size: 20px;
+.review-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 32px;
+  list-style: none;
+}
+.review-summary::-webkit-details-marker {
+  display: none;
+}
+.review-summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+details[open] > .review-summary::before {
+  transform: rotate(45deg);
+}
+.review-summary .badge {
+  margin-inline-start: auto;
 }
 .review-list {
   margin-top: 16px;
@@ -228,10 +251,6 @@
   overflow-wrap: anywhere;
 }
 .event-review-action {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
   padding: 8px;
   margin: 0;
   border: 1px solid var(--accent);
@@ -983,6 +1002,39 @@ svg {
   border-color: var(--success);
   box-shadow: inset 4px 0 var(--success);
 }
+.event-card.meeting-mandatory,
+.event-card.meeting-mandatory:is(:hover, .completed:hover) {
+  border-color: var(--warning);
+  border-inline-start-width: 4px;
+}
+.event-card.meeting-optional,
+.event-card.meeting-optional:is(:hover, .completed:hover) {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  border-inline-start-width: 3px;
+}
+.event-card:is(.meeting-mandatory, .meeting-optional).completed {
+  box-shadow: inset 0 2px var(--success);
+}
+.badge.meeting-obligation.mandatory {
+  color: var(--warning);
+  border: 1px solid currentColor;
+  background: var(--warning-bg);
+  font-weight: 800;
+}
+.badge.meeting-obligation.optional {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.event-review-action > .button {
+  margin-top: 6px;
+}
+.event-progress-summary > .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-align: start;
+  font-size: 11px;
+}
 .event-card h3 {
   font-size: 15px;
   line-height: 1.5;
@@ -1062,9 +1114,38 @@ svg {
   padding: 6px 8px;
   font-size: 11px;
 }
-.event-review-action > span {
+.markdown-content {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.markdown-content > :first-child { margin-top: 0; }
+.markdown-content > :last-child { margin-bottom: 0; }
+.markdown-content.plain { white-space: pre-wrap; }
+.markdown-content pre { white-space: pre-wrap; }
+.markdown-content th, .markdown-content td { border: 1px solid var(--border); padding: 6px; }
+.markdown-content img { max-width: 100%; }
+.progress-detail-list {
+  padding: 0;
+  list-style: none;
+}
+.progress-detail-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.progress-detail-list li > :first-child {
   flex: 1;
-  min-width: 100px;
+  overflow-wrap: anywhere;
+  min-width: 8em;
+}
+.progress-detail-list small, .task-attachment-list small {
+  display: block;
+  color: var(--muted);
 }
 .event-progress-summary {
   display: flex;
@@ -1081,6 +1162,95 @@ svg {
 }
 .task-tools {
   justify-content: space-between;
+}
+.task-assignees {
+  min-width: 0;
+}
+.task-assignee-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.task-assignee-heading .meta,
+.task-assignees > .meta {
+  font-size: 11px;
+}
+.task-assignee-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.task-assignee-toggle:hover {
+  background: var(--accent-soft);
+}
+.task-assignee-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.task-assignee-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--subtle);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.task-assignee-list bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-assignee-list small {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 9px;
+}
+.task-assignee-list .own-task-assignment { max-width: 100%; }
+.personal-task-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.personal-task-toggle[aria-checked="true"], .task-assignee-list .task-person-done {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.task-attachment-list a { max-width: 100%; overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .task-assignee-toggle {
+    min-height: 38px;
+  }
 }
 .event-card .task-evidence .button.icon-button {
   width: 28px;
@@ -1699,7 +1869,7 @@ th.sticky-col {
   color: var(--accent);
 }
 .event-card.upcoming-meeting {
-  border-top: 3px solid var(--accent);
+  border-top-width: 3px;
 }
 .board-hint {
   color: var(--muted);
@@ -1946,6 +2116,14 @@ dialog::backdrop {
   border-radius: 9px;
   padding: 8px;
 }
+.member-picker-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.member-picker-row .check-label { flex: 1; }
+.member-obligation { max-width: 115px; font-size: 12px; }
 .check-label {
   display: flex;
   align-items: center;
@@ -3182,14 +3360,37 @@ tbody tr:not(.selected):hover td {
 .subteam-grid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min(300px, 100%), 1fr);
   align-items: start;
   gap: 26px;
-  padding-top: 26px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) var(--subtle);
+  padding: 26px 2px 16px;
   border-top: 1px solid var(--border);
+}
+.subteam-grid:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.subteam-scroll-hint {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11px;
 }
 .subteam-card {
   position: relative;
+  min-width: 0;
+  scroll-snap-align: start;
   border: 1px solid var(--border);
   border-top: 3px solid var(--team-accent);
   border-radius: 18px;
@@ -3254,6 +3455,7 @@ tbody tr:not(.selected):hover td {
   line-height: 1.4;
   margin-top: 5px;
   letter-spacing: -0.5px;
+  overflow-wrap: anywhere;
 }
 .subteam-emblem {
   display: grid;
@@ -3407,9 +3609,6 @@ tbody tr:not(.selected):hover td {
   flex-basis: 100%;
 }
 @media (max-width: 1100px) {
-  .subteam-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .subteam-setting {
     grid-template-columns: 1fr 1fr;
   }
@@ -3440,9 +3639,6 @@ tbody tr:not(.selected):hover td {
   .my-team-strip > .row {
     max-width: 100%;
     justify-content: flex-start;
-  }
-  .subteam-grid {
-    grid-template-columns: 1fr;
   }
   .unassigned-people {
     grid-template-columns: 1fr;
@@ -3510,6 +3706,9 @@ const HubModel = (() => {
       "description",
       "members",
       "date",
+      "time",
+      "obligation",
+      "optionalMembers",
       "link",
       "loggingEnabled",
       "due",
@@ -3538,6 +3737,9 @@ const HubModel = (() => {
     Meet: [
       "Meeting title",
       "Date",
+      "Meeting Time",
+      "Obligation",
+      "Optional Attendees",
       "Description",
       "Attachments",
       "Invited/Assigned",
@@ -3562,10 +3764,45 @@ const HubModel = (() => {
   const REVIEW_TYPES = ["Learning", "Meet"];
   const COMPLETION_STATES = ["Uncompleted", "Pending", "Completed"];
   const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
+  const TASK_ATTACHMENT_FORMATS = {
+    pdf: ["application/pdf", "JVBERi0"],
+    png: ["image/png", "iVBORw0KGgo"],
+    jpg: ["image/jpeg", "/9j/"],
+    jpeg: ["image/jpeg", "/9j/"],
+    gif: ["image/gif", "R0lGOD"],
+    md: ["text/markdown"],
+    txt: ["text/plain"],
+    csv: ["text/csv"],
+    docx: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "UEsDB"],
+    xlsx: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "UEsDB"],
+    pptx: ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "UEsDB"],
+  };
+  const TASK_ATTACHMENT_ACCEPT = Object.keys(TASK_ATTACHMENT_FORMATS)
+    .map((extension) => "." + extension).join(",");
   const completionStatus = (row) =>
     COMPLETION_STATES.includes(clean(row.Status))
       ? clean(row.Status)
       : "Completed";
+  function validateTaskAttachment(upload) {
+    const name = clean(upload?.name).replace(/[\\/\x00-\x1f]/g, "_");
+    const extension = name.split(".").pop().toLowerCase();
+    const format = Object.hasOwn(TASK_ATTACHMENT_FORMATS, extension)
+      ? TASK_ATTACHMENT_FORMATS[extension] : null;
+    assert(name.includes(".") && name.length <= 200 && format,
+      "Choose a PDF, Markdown, text, CSV, image or Office file.");
+    const [mimeType, signature] = format;
+    const base64 = upload.base64;
+    assert(typeof base64 === "string" && base64.length > 0 &&
+      base64.length <= Math.ceil(MAX_EVIDENCE_BYTES / 3) * 4 &&
+      base64.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(base64),
+      "Invalid attachment or file exceeds 10 MB.");
+    const size = (base64.length / 4) * 3 -
+      (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
+    assert(size > 0 && size <= MAX_EVIDENCE_BYTES &&
+      (!signature || base64.startsWith(signature)),
+      "The file contents do not match its extension or exceed 10 MB.");
+    return { name, mimeType, size };
+  }
   function validateUpload(upload) {
     assert(
       upload && typeof upload === "object",
@@ -3652,6 +3889,12 @@ const HubModel = (() => {
     })[norm(v).replace(/\s/g, "")] || "Pending";
   const dateOnly = (v) =>
     /^\d{4}-\d{2}-\d{2}/.test(clean(v)) ? clean(v).slice(0, 10) : "";
+  const validTime = (value) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+  const meetingTime = (row) => {
+    if (Object.hasOwn(row, "Meeting Time") && clean(row["Meeting Time"]))
+      return validTime(clean(row["Meeting Time"])) ? clean(row["Meeting Time"]) : "";
+    return /^\d{4}-\d{2}-\d{2}[T ]((?:[01]\d|2[0-3]):[0-5]\d)/.exec(clean(row.Date))?.[1] || "";
+  };
   const validDate = (v) =>
     /^\d{4}-\d{2}-\d{2}$/.test(clean(v)) &&
     !isNaN(Date.parse(v + "T00:00:00Z")) &&
@@ -3937,6 +4180,14 @@ const HubModel = (() => {
       return [];
     }
   }
+  function taskAttachments(row) {
+    try {
+      const files = JSON.parse(clean(row["Task Attachments"]) || "[]");
+      return Array.isArray(files) ? files : [];
+    } catch (_) {
+      return [];
+    }
+  }
   function references(db) {
     return (db.references || []).filter(
       (row) => !truth(row.Deleted) && clean(row.Title) && clean(row.URL),
@@ -3945,7 +4196,7 @@ const HubModel = (() => {
   function makeEvent(db, type, title, eventId, row, logs, log) {
     const assigned = clean(
       type === "Task"
-        ? row.Assignees
+        ? (row["Task Title"] ? row.Assignees : log?.["Invited/Assigned"])
         : row["Invited/Assigned"] || (log && log["Invited/Assigned"]),
     );
     const eligible = assigned
@@ -3953,15 +4204,15 @@ const HubModel = (() => {
       : type === "Task"
         ? []
         : activeTeam(db);
+    const legacyNames = logs.map((l) =>
+      clean(type === "Task" && truth(l["Legacy Captured"])
+        ? l["Legacy Completed"] : l["Attendees/Completed"]),
+    ).join("\n");
     const key = `${type}:${eventId}`;
     const completions = (db.completions || []).filter(
       (c) => clean(c["Event ID"]) === key,
     );
-    const legacyPeople = people(
-      db,
-      logs.map((l) => clean(l["Attendees/Completed"])).join("\n"),
-    );
-    // A legacy task status only describes the whole assignment. New task completion is per member.
+    const legacyPeople = people(db, legacyNames);
     const identity = (token) => {
       const m = resolveMember(db, token);
       return m ? memberKey(m) : "unmatched:" + norm(token);
@@ -3976,7 +4227,7 @@ const HubModel = (() => {
         : eligible.map(memberKey),
     );
     const completedIdentities = new Set(
-      list(logs.map((l) => clean(l["Attendees/Completed"])).join("\n"))
+      list(legacyNames)
         .filter(currentIdentity)
         .map(identity),
     );
@@ -3995,15 +4246,6 @@ const HubModel = (() => {
         completedIdentities.add(memberKey(m));
       } else if (!m && c.Name) completedIdentities.add(identity(c.Name));
     });
-    if (type === "Task") {
-      // Kanban status is the sole current completion state. Preserve old personal logs as history.
-      completed.clear();
-      completedIdentities.clear();
-      if (status(row.Status) === "Completed") {
-        eligible.forEach((m) => completed.add(memberKey(m)));
-        eligibleIdentities.forEach((key) => completedIdentities.add(key));
-      }
-    }
     const due = dateOnly(
       row["Due to Date"] ||
         (log && log["Due to Date"]) ||
@@ -4018,6 +4260,7 @@ const HubModel = (() => {
         type === "Task"
           ? taskLinks(row).filter((link) => link.active !== false)
           : [],
+      attachments: type === "Task" ? taskAttachments(row) : [],
       title,
       row,
       log,
@@ -4036,6 +4279,11 @@ const HubModel = (() => {
       deleted: truth(row.Deleted) || logs.some((item) => truth(item.Deleted)),
       requirement: truth(row.Requirement),
       meetingDate: type === "Meet" ? dateOnly(row.Date) : "",
+      meetingTime: type === "Meet" ? meetingTime(row) : "",
+      obligation: type === "Meet" && norm(row.Obligation) === "optional"
+        ? "Optional" : "Mandatory",
+      optionalMembers: new Set(type === "Meet"
+        ? people(db, row["Optional Attendees"]).map(memberKey) : []),
       loggingEnabled: type !== "Meet" || truth(row["Logging Enabled"]),
       targetSkill: clean(
         row["Target Skill"] || (type === "Learning" ? row.Skill : ""),
@@ -4044,9 +4292,7 @@ const HubModel = (() => {
         clean(row["Skill Category"]) ||
         ratingCategory(db, row["Target Skill"] || title),
       unresolved: list(assigned).filter((t) => !resolveMember(db, t)),
-      legacyCompletions: list(
-        logs.map((l) => clean(l["Attendees/Completed"])).join("\n"),
-      ).filter((t) => !resolveMember(db, t)),
+      legacyCompletions: list(legacyNames).filter((t) => !resolveMember(db, t)),
     };
   }
   function pendingReviews(db, eventRows = events(db)) {
@@ -4086,9 +4332,7 @@ const HubModel = (() => {
         eligible &&
         !completed &&
         !pending &&
-        !closed &&
-        !event.archived &&
-        !loggingDisabled,
+        (event.type === "Task" || (!closed && !event.archived && !loggingDisabled)),
       label: completed
         ? "Completed by you"
         : pending
@@ -4498,11 +4742,36 @@ const HubModel = (() => {
         .filter(Boolean)
         .join("\n");
     };
-    if (action === "completeEvent" || action === "updateSkillCompletion") {
+    if (action === "setTaskCompletion") {
+      const e = find();
+      assert(e.type === "Task", "Personal task completion belongs to a task.");
+      const state = eventState(e, member, today);
+      assert(state.eligible, "Only task assignees can record their own completion.");
+      assert(typeof payload.completed === "boolean", "Choose a completion state.");
+      if (state.completed === payload.completed)
+        return { db: input, unchanged: true };
+      if (db.tasks?.includes(e.row)) e.row["Event ID"] = e.id;
+      db.completions.push({
+        "Submission ID": newId("task-completion"),
+        Timestamp: now,
+        "Event Type": e.type,
+        "Event ID": e.key,
+        "Event Name": e.title,
+        "Member ID": memberKey(member),
+        Name: clean(member.Name),
+        Email: norm(member.Mail),
+        Status: payload.completed ? "Completed" : "Uncompleted",
+        "Status Changed At": now,
+        "Status Changed By": norm(member.Mail),
+      });
+      syncLog(e);
+      target = e.title;
+      details = { member: memberKey(member), completed: payload.completed };
+    } else if (action === "completeEvent" || action === "updateSkillCompletion") {
       const e = find();
       assert(
         e.type !== "Task",
-        "Update task status using the Kanban board or status dropdown.",
+        "Use your personal completion toggle on the task card.",
       );
       target = e.title;
       if (
@@ -4652,6 +4921,45 @@ const HubModel = (() => {
       });
       syncLog(e);
       target = e.title;
+    } else if (action === "addTaskAttachment") {
+      const event = find();
+      assert(event.type === "Task", "Attachments belong to a task.");
+      assert(admin || eventState(event, member, today).eligible,
+        "Only task assignees or admins can upload attachments.");
+      assert(!event.archived, "Restore this task before adding an attachment.");
+      const file = validateTaskAttachment(payload.upload);
+      const label = safeText(payload.label);
+      assert(label.length <= 120, "Keep the attachment label within 120 characters.");
+      const storage = clean(event.row["Task Attachments"]) || "[]";
+      const files = JSON.parse(storage);
+      assert(Array.isArray(files), "Existing task attachments could not be read.");
+      const attachmentId = newId("task-attachment");
+      const previous = files.find((item) => item.id === attachmentId);
+      if (previous) {
+        assert(previous.memberId === memberKey(member), "This attachment ID is already in use.");
+        return { db: input, unchanged: true };
+      }
+      files.push({
+        id: attachmentId,
+        ...file,
+        label,
+        memberId: memberKey(member),
+        uploader: clean(member.Name),
+        timestamp: now,
+      });
+      assert(JSON.stringify(files).length <= 40000,
+        "This task's attachment list is full.");
+      event.row["Task Attachments"] = JSON.stringify(files);
+      if (!(db.tasks || []).includes(event.row)) {
+        db.tasks = db.tasks || [];
+        event.row.Assignees = event.eligible.map((person) => clean(person.Name)).join("\n");
+        event.row.Status = status(event.row.Status);
+        db.tasks.push(event.row);
+      }
+      event.row["Event ID"] = event.id;
+      event.row["Task Title"] = event.title;
+      target = event.title;
+      details = { attachment: attachmentId, name: file.name };
     } else if (["addTaskLink", "removeTaskLink"].includes(action)) {
       const event = find();
       assert(event.type === "Task", "Evidence links belong to a task.");
@@ -4778,11 +5086,26 @@ const HubModel = (() => {
           );
         }
         if (type === "Meet") {
+          const time = payload.time === undefined
+            ? meetingTime(row) : clean(payload.time);
+          assert(!time || validTime(time), "Choose a valid meeting time.");
           row.Date =
             payload.date === undefined
               ? dateOnly(row.Date)
               : clean(payload.date);
           assert(validDate(row.Date), "Choose a valid meeting date.");
+          row["Meeting Time"] = time;
+          row.Obligation = payload.obligation || existing?.obligation || "Mandatory";
+          assert(["Mandatory", "Optional"].includes(row.Obligation),
+            "Choose whether the meeting is mandatory or optional.");
+          const optional = payload.optionalMembers === undefined
+            ? [...(existing?.optionalMembers || [])] : list(payload.optionalMembers);
+          const selected = new Set(people(db, assigned).map(memberKey));
+          if (payload.optionalMembers !== undefined)
+            assert(optional.every((key) => selected.has(key)),
+              "Only invited members can be marked optional.");
+          row["Optional Attendees"] = [...new Set(optional)]
+            .filter((key) => selected.has(key)).join("\n");
           row.Attachments = safeText(payload.link);
           assert(
             payload.loggingEnabled === undefined ||
@@ -5168,8 +5491,10 @@ const HubModel = (() => {
     REVIEW_TYPES,
     COMPLETION_STATES,
     MAX_EVIDENCE_BYTES,
+    TASK_ATTACHMENT_ACCEPT,
     completionStatus,
     validateUpload,
+    validateTaskAttachment,
     LABELS,
     TABLES,
     TITLES,
@@ -5201,6 +5526,7 @@ const HubModel = (() => {
     eventByKey,
     pendingReviews,
     taskLinks,
+    taskAttachments,
     references,
     failureActivity,
     eventState,
@@ -6003,10 +6329,12 @@ const HubActions = (() => {
       return (
         {
           moveTask: "Task status saved.",
+          setTaskCompletion: "Personal task completion saved.",
           updateSkillCompletion: "Skill result saved.",
           revertCompletion: "Status reset saved.",
           reviewSubmission: "Review saved.",
           addTaskLink: "Evidence link saved.",
+          addTaskAttachment: "Task attachment saved.",
           removeTaskLink: "Evidence link removed.",
           queueTelegramNotification: "Announcement queued for Telegram.",
           saveHierarchy: "Team distribution saved.",
@@ -6127,6 +6455,7 @@ const HubActions = (() => {
       if (
         [
           "moveTask",
+          "setTaskCompletion",
           "saveTask",
           "saveEvent",
           "updateSkillCompletion",
@@ -6143,9 +6472,8 @@ const HubActions = (() => {
           ) {
             older.replacedBy = id;
             if (older.state === "failed") older.state = "superseded";
-            // A task can cross several columns while a previous request is in flight.
-            // Only the newest status that has not started saving needs a request.
-            if (action === "moveTask" && older.state === "queued")
+            // Keep the newest board status or personal toggle while a save is in flight.
+            if (["moveTask", "setTaskCompletion"].includes(action) && older.state === "queued")
               older.state = "superseded";
           }
         });
@@ -6246,6 +6574,29 @@ const HubTelegram = (() => {
       ? `${Number(match[3])} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(match[2]) - 1]} ${match[1]} (Cairo)`
       : clean(value);
   }
+  function cairoNow() {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Africa/Cairo", year: "numeric", month: "2-digit",
+      day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  }
+  function meetingPhase(event, now) {
+    const date = now.slice(0, 10);
+    if (!event.meetingDate) return "unscheduled";
+    if (event.meetingDate > date) return "upcoming";
+    if (event.meetingDate < date) return "past";
+    return event.meetingTime && event.meetingTime <= now.slice(11, 16)
+      ? "started" : "today";
+  }
+  function announcementState(model, event, now) {
+    if (event.type === "Task") return model.status(event.row.Status);
+    if (event.type === "Meet") return [
+      meetingPhase(event, now || cairoNow()), event.meetingDate, event.meetingTime,
+      event.obligation, event.loggingEnabled,
+    ].join("|");
+    return "course";
+  }
   function details(row) {
     try {
       const value = JSON.parse(row.Details || "{}");
@@ -6281,13 +6632,26 @@ const HubTelegram = (() => {
       }),
     );
   }
+  function currentDelivery(delivery, state) {
+    if (!delivery) return null;
+    if (delivery.state) return delivery.state === state ? delivery : null;
+    const text = delivery.text || "";
+    const taskStatus = /^.+ Status: (Backlog|Pending|In progress|Blocked|Completed)$/m.exec(text)?.[1];
+    if (taskStatus) return taskStatus.replace("In progress", "InProgress") === state ? delivery : null;
+    const meetingDate = /^.+ Meeting date: (.+)$/m.exec(text)?.[1];
+    if (meetingDate) {
+      const [phase, date, time] = state.split("|");
+      return phase === "upcoming" && !time && meetingDate === dateLabel(date) ? delivery : null;
+    }
+    return delivery;
+  }
   function url(value) {
     let text = clean(value);
     if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/|$)/i.test(text))
       text = "https://" + text;
     return /^https?:\/\/[^\s<>"']+$/i.test(text) ? text : "";
   }
-  function preview(model, db, key, hubUrl) {
+  function preview(model, db, key, hubUrl, now = cairoNow()) {
     const creation = creations(db).get(key);
     const event = model.eventByKey(db, key);
     if (
@@ -6300,6 +6664,12 @@ const HubTelegram = (() => {
       );
     if (event.archived)
       throw new Error("Restore this event before announcing it.");
+    const state = announcementState(model, event, now);
+    const updatedTask = (db.activity || []).some((row) => {
+      const item = details(row);
+      return item.event === key && item.outcome === "Succeeded" &&
+        (row.Action === "moveTask" || row.Action === "saveTask" && item.created === false);
+    });
     let text = "";
     const styles = [];
     const add = (value, type) => {
@@ -6315,8 +6685,20 @@ const HubTelegram = (() => {
     };
     add(
       {
-        Task: "📌 NEW TASK",
-        Meet: "📅 NEW MEETING",
+        Task: {
+          Backlog: updatedTask ? "📌 TASK IN BACKLOG" : "📌 NEW TASK",
+          Pending: updatedTask ? "📌 TASK PENDING" : "📌 NEW TASK",
+          InProgress: "🔵 TASK IN PROGRESS",
+          Blocked: "🔴 TASK BLOCKED",
+          Completed: "✅ TASK COMPLETED",
+        }[state],
+        Meet: {
+          upcoming: "📅 UPCOMING MEETING",
+          today: "📅 MEETING TODAY",
+          started: "📅 MEETING STARTED",
+          past: "📋 PAST MEETING",
+          unscheduled: "📅 MEETING TO BE SCHEDULED",
+        }[meetingPhase(event, now)],
         Learning: "🎓 NEW COURSE",
       }[event.type],
       "bold",
@@ -6326,8 +6708,15 @@ const HubTelegram = (() => {
     add("\n\n");
     add(clip(event.title, 240), "bold");
     add("\n\n");
-    if (event.meetingDate)
-      line("🗓️", "Meeting date", dateLabel(event.meetingDate));
+    if (event.meetingDate) {
+      const date = dateLabel(event.meetingDate);
+      line("🗓️", "Meeting date", event.meetingTime
+        ? date.replace(" (Cairo)", ` at ${event.meetingTime} (Cairo)`) : date);
+    }
+    if (event.type === "Meet") {
+      line("👥", "Meeting obligation", event.obligation);
+      line("📝", "Attendance logging", event.loggingEnabled ? "Open" : "Closed");
+    }
     if (event.due) line("⏳", "Due", dateLabel(event.due));
     if (event.type === "Task") {
       const status = model.status(event.row.Status);
@@ -6343,7 +6732,8 @@ const HubTelegram = (() => {
         status.replace("InProgress", "In progress"),
       );
     }
-    const names = event.eligible.map((member) => clean(member.Name));
+    const names = event.eligible.map((member) => clean(member.Name) +
+      (event.optionalMembers.has(model.memberKey(member)) ? " (optional)" : ""));
     line(
       "👥",
       "Assigned to",
@@ -6375,17 +6765,10 @@ const HubTelegram = (() => {
       line("👤", "Created by", clip(creator.Name, 160));
     }
     add("\n");
-    add(
-      {
-        Task: "🚀 Let’s turn plans into progress.",
-        Meet: "🤝 See you there. Let’s move forward together.",
-        Learning: "🌱 Learn it. Apply it. Share what you discover.",
-      }[event.type],
-      "italic",
-    );
     return {
       key,
       type: event.type,
+      state,
       title: event.title,
       text,
       entities: styles,
@@ -6396,7 +6779,7 @@ const HubTelegram = (() => {
     const meta = db.telegram || {};
     let message = preview(model, db, key, meta.url || "");
     const delivery = meta.chatId
-      ? deliveries(db, meta.chatId).get(key) || null
+      ? currentDelivery(deliveries(db, meta.chatId).get(key), message.state)
       : null;
     if (
       delivery &&
@@ -6421,6 +6804,8 @@ const HubTelegram = (() => {
     details,
     creations,
     deliveries,
+    currentDelivery,
+    announcementState,
     preview,
     clientPreview,
     entities,
@@ -6432,7 +6817,7 @@ if (typeof module !== "undefined" && module.exports)
 
     </script>
     <script>
-const LOCAL_SEED = {"sheets": {"supervisor": "Supervisor", "team": "Team", "skills": "Skill", "learning": "Learning", "meet": "Meet", "tasks": "Task", "logs": "Log", "activity": "Activity", "admins": "Admins", "skillEvents": "SkillEvents", "completions": "Completion", "skillRequirements": "SkillRequirements", "subteams": "Subteams", "memberships": "TeamMemberships", "references": "References"}, "csv": {"supervisor": "Name,phone\nDr Bassant,17352734\nhttps://youtu.be/E2olFc-th7A?si=hVvhglltlywirFsF,\nhttps://teracourses.com/ar/course/c-plus-plus-course6?utm_source=chatgpt.com,\nhttps://teracourses.com/ar/course/c-plus-plus-course20?utm_source=chatgpt.com,\nhttps://www.youtube.com/watch?v=owCqVRbZlbg&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Algorithms+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+Data+Structures+Algorithms&utm_source=chatgpt.com,\nhttps://teracourses.com/ar/course/c-plus-plus-course6?utm_source=chatgpt.com,\nhttps://elzero.org/category/courses/git-and-github/?utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Linux+Command+Line+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Clean+Code+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Software+Engineering+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Computer+Architecture+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Operating+Systems+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Computer+Networks+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=SQL+Database+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nElectronic piller,\nhttps://www.youtube.com/watch?v=9payZya_FvI&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Digital+Logic+Design+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://www.youtube.com/watch?v=bCSeXFRBhLg&utm_source=chatgpt.com,\nhttps://www.youtube.com/watch?v=tfvtvwaKiYQ&utm_source=chatgpt.com,\nhttps://www.youtube.com/watch?v=yHoRxeWSgPY&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Arduino+Sensors+Actuators+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=DC+Motor+Motor+Driver+PWM+Arduino+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=UART+I2C+SPI+CAN+Embedded+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://robojax.com/tutorial_view.php?courseID=3&id=619&lang=ar&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Power+Electronics+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/watch?v=1T6lCwysl6s&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Electronics+Troubleshooting+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Advanced+Embedded+Systems+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=FreeRTOS+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+Embedded&utm_source=chatgpt.com,\nMechanical Pillar,\nhttps://www.youtube.com/watch?v=gHg8mgppTSQ&utm_source=chatgpt.com,\nhttps://t.me/s/EngineeringTutorials?after=142&utm_source=chatgpt.com,\nhttps://teracourses.com/ar/course/solidworks-course4?utm_source=chatgpt.com,\nhttps://teracourses.com/ar/course/solidworks-course4?utm_source=chatgpt.com,\nhttps://arbcours.blogspot.com/2017/06/Course-Solidworks-training-for-beginner.html?utm_source=chatgpt.com,\nhttps://arbcours.blogspot.com/2017/06/Course-Solidworks-training-for-beginner.html?utm_source=chatgpt.com,\nMahara-Tech,\nhttps://maharatech.gov.eg/course/view.php?id=2247&utm_source=chatgpt.com,\nhttps://maharatech.gov.eg/course/view.php?id=2271&lang=ar&utm_source=chatgpt.com,\nhttps://stagging.maharatech.gov.eg/course/view.php?id=2206&utm_source=chatgpt.com,\nhttps://maharatech.gov.eg/course/view.php?id=32&utm_source=chatgpt.com,\nhttps://maharatech.gov.eg/course/view.php?id=14&lang=ar&utm_source=chatgpt.com,\nhttps://maharatech.gov.eg/course/view.php?id=2368&lang=en&utm_source=chatgpt.com,\nhttps://maharatech.gov.eg/course/index.php?lang=ar&utm_source=chatgpt.com,\n", "team": "Name,ID,Mail,Phone number,Rule,overview,Hard Skill,Soft Skill,Technology,Personality,Abilities,Education,Role,Reports To,Department,Aliases,Knowledge,Skills,Active\nAbdallah Refaat Allam,2520606,abdallahallam1550@gmail.com,1091157494,,\"First-year IT student passionate about Robotics and Embedded Systems. Currently working on an autonomous robot using Arduino and ESP32, with hands-on experience in sensors, motor control, and communication systems. Eager to learn and gain practical experience in robotics.\",\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 2}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 2}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team Leader,,,\"Abdallah Allm\nAbdallah-Allam\nAbdallah Refaat\",,,TRUE\n\u0646\u0648\u0631 \u064a\u0627\u0633\u0631 \u0632\u0643\u0631\u064a\u0627 \u0639\u0632\u0627\u0645,2521059,Nourazzam589@gmail.com,1277251600,,\u0646\u0639\u0645,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nMohamed hamada shabaan,2520780,mojo52830@gmail.com,1025844001,,\"A passion for embedded systems and learning, and contributing as much as I can ASAR Tim, I have a modest experience in programming languages and operating robotics, and I'm always trying to move forward, and I hope to introduce Tim's active.\",\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 3}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 3}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 2}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 3}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 2}\n{slam_toolbox & ROS 2 Nav2 , 2}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Leader,2520606,Software & AI,,,,TRUE\nAmany Bilal Abo zaid Deffalla,2520186,amanybilal36@gmail.com,1208185428,,,\"{Embedded Systems & Firmware (C/C++) , 3}\n{High-Level Scripting & Middleware (Python) , 3}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 2}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 3}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nAbdelrhman Mohamed Abdelfttah Soliman,2520594,abdelrhmanalnagar18@gmail.com,1025031789,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Leader,2520606,Electronics & Embedded,,,,TRUE\nEzzat Abdel Rafea Ahmed,2520622,ztbdalraf82@gmail.com,1226286900,,\u062a\u062e\u0635\u0635 \u062a\u0643\u0646\u0648\u0644\u0648\u062c\u064a\u0627 \u0648\u0645\u0639\u0644\u0648\u0645\u0627\u062a \u0648\u0634\u0628\u0643\u0627\u062a \u0644\u062f\u064a \u0634\u063a\u0641 \u0639\u0645\u0644 \u0641\u064a \u0627\u0646\u0638\u0645\u0647 \u0643\u0627\u0645\u064a\u0631\u0627\u062a ip cctv  \u0627\u0633\u0639\u064a \u0644\u062a\u0637\u0648\u064a\u0631 \u0648\u0627\u0644\u0648\u0635\u0648\u0644 \u0627\u0644\u0639\u0645\u0644 \u0641\u064a \u0634\u0631\u0643\u0647 Cisco,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nMohamed farhat nasr ali,2540213,mohamedfarahat555566@gmail.com,1095844217,,\"Motivated Information Technology student with a strong interest in programming and software development. Currently developing my skills in C, C++, Python, and computer networks. Eager to learn new technologies, gain practical experience, and contribute to real-world projects.\",\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 2}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 2}\n{Kinematics & Motion Control , 2}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 2}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 2}\",\"{Autodesk Fusion 360 / SolidWorks , 2}\n{KiCad EDA (v7.0+) / Proetus , 2}\n{PlatformIO / VS Code / Arduino IDE 2.x , 2}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 2}\n{ROS 2 (Humble Hawksbill) , 2}\n{slam_toolbox & ROS 2 Nav2 , 2}\n{OpenCV & ONNX Runtime / TFLite , 2}\n{FastAPI (Python) / Express & WebSockets , 3}\n{Gazebo / RViz2 / WebSockets Injection , 2}\",,,,Leader,2520606,Mechanics & Integration,,,,TRUE\nAmal Mohamed Youssef Mahmoud,2520189,amlmhmdywsf7@gmail.com,1277166793,,,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nZiyadmohamed abd elrady,2520448,ziyadmohamed7689@gmail.com,1026484558,,..,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 3}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 3}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 2}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 3}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nFatma Magdy Issa Abdel Baqi,2560172,fm3192820@gmail.com,1067110418,,\"A 2nd-year Information Technology student at Borg El-Arab Technological University with hands-on experience in AI development. In my 1st year, I served as the AI Specialist for a Smart University Assistant project, where I developed an intelligent conversational AI integrated with a Telegram bot, web platform, and dedicated hardware device. The system automated student-faculty communication, real-time schedule updates, and instant query answering. I am eager to join a dedicated team for our 2nd-year graduation project to apply my AI skills, collaborate on innovative solutions, and build impactful technology together.\",\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 2}\n{Circuit Design & EDA Routing , 3}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 2}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 3}\n{Cross-Domain Systems Integration , 3}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 2}\n{PlatformIO / VS Code / Arduino IDE 2.x , 2}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 2}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 2}\n{FastAPI (Python) / Express & WebSockets , 3}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nAhmed Mohamed Abu El-Fadl Ramadan,2540004,ahmedcor90@gmail.com,1283920280,,\"Electrical Installation graduate from technical secondary school with 95.3%, moved to IT with Excellent grade and got Very Good in my second IT semester. Built and improved a university guide chatbot using Groq API on my own, made a simple backend under time pressure, and picked the best local AI model via Ollama that fits Raspberry Pi as an offline backup. Currently learning C, Git/GitHub and Linux basics. Ready to contribute and grow through hands on work.\",\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 2}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 2}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nMostafa Ahmed Sayed Ali Abou baker,2540244,mostafaabuobaker999@gmail.com,1032495429,,,\"{Embedded Systems & Firmware (C/C++) , 3}\n{High-Level Scripting & Middleware (Python) , 3}\n{Version Control & Collaboration (Git/GitHub) , 3}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 3}\n{Mechanical Engineering & CAD , 3}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\n\u064a\u0648\u0633\u0641 \u0648\u062c\u062f\u064a \u0627\u0644\u0633\u064a\u062f \u0627\u062d\u0645\u062f,2540300,wagdeyyoussef@gmail.com,1200795169,,\u0627\u0646\u0627 \u062e\u0628\u0631\u062a\u064a \u0645\u062d\u062f\u0648\u062f\u0647 \u0628\u0633 \u0627\u0644\u064a \u0628\u064a\u062a\u0637\u0644\u0628 \u0645\u0646\u064a \u0628\u0639\u0645\u0644\u0647 \u0627\u064a\u0627 \u0643\u0627\u0646 \u062d\u062a\u0649 \u0644\u0648 \u0647\u062a\u0639\u0644\u0645\u0647 \u0639\u0627\u062f\u064a,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 2}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nShams Mohammed Abd-ELhakim Galal,2560129,shamsgalal69@gmail.com,1508195848,,\"I'm a student in the Department of Information Technology, and I am interested in programming, embedded systems, and robotics. I have experience with Arduino, ESP32, and Proteus, and a basic understanding of C/C++, Python, HTML, and JavaScript. I also have a foundational knowledge of networking and cybersecurity. I am eager to learn new technologies, develop my technical skills, and work as part of a team.\",\"{Embedded Systems & Firmware (C/C++) , 4}\n{High-Level Scripting & Middleware (Python) , 4}\n{Version Control & Collaboration (Git/GitHub) , 3}\n{Embedded Linux & SBC Administration , 3}\n{Circuit Design & EDA Routing , 3}\n{Power Electronics & Circuit Protection , 4}\n{Mechanical Engineering & CAD , 3}\n{Kinematics & Motion Control , 3}\n{Sensor Fusion & State Estimation , 3}\n{Computer Vision & Spatial AI , 4}\n{SLM Fine tuning & Edge AI deployment , 3}\",\"{Systematic Root-Cause Isolatio , 4}\n{Critical Thinking & Architecture Trade-Off Analysis , 4}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 3}\n{Adaptive Problem Solving & Agile Iteration , 4}\n{Cross-Domain Systems Integration , 3}\",\"{Autodesk Fusion 360 / SolidWorks , 4}\n{KiCad EDA (v7.0+) / Proetus , 3}\n{PlatformIO / VS Code / Arduino IDE 2.x , 4}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 3}\n{ROS 2 (Humble Hawksbill) , 3}\n{slam_toolbox & ROS 2 Nav2 , 2}\n{OpenCV & ONNX Runtime / TFLite , 3}\n{FastAPI (Python) / Express & WebSockets , 4}\n{Gazebo / RViz2 / WebSockets Injection , 2}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nMohamed Elhot,2520756,mohamed_elhot13@gmail.com,1282073791,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nShams Mohamed Gaber Eldeeb,2521242,shamseldeeb946@gmail.com,1021639139,,\"I am a motivated IT student with a strong interest in robotics and embedded systems. I have previous experience working on ASAR's project, where I was involved in the hardware team. This experience helped me develop my teamwork, problem-solving, and practical engineering skills. I am eager to continue learning, improve my technical abilities, and contribute to ASAR's robotics projects, especially in hardware integration and control systems.\",\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nOmnia Ahmed Samir,2520190,Omniasamir775@gmail.com,1144001142,,,\"{Embedded Systems & Firmware (C/C++) , 3}\n{High-Level Scripting & Middleware (Python) , 3}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 3}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 3}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 3}\n{Critical Thinking & Architecture Trade-Off Analysis , 4}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 3}\n{Adaptive Problem Solving & Agile Iteration , 4}\n{Cross-Domain Systems Integration , 3}\",\"{Autodesk Fusion 360 / SolidWorks , 2}\n{KiCad EDA (v7.0+) / Proetus , 2}\n{PlatformIO / VS Code / Arduino IDE 2.x , 3}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nA\u2019laa Mohamed Elhafny,2520175,lolamoham2000@gmail.com,1143116077,,,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 2}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 2}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nAsmaa Aahraf,2550031,asmaaashraf1292007@gmail.com,1061672541,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nassem waleed khamis saleh,2560148,assemwaleed321@gmail.com,1021881710,,\"I am currently studing in information technology department\nI am a fullstack web developer\nI have been working on several large-scaled projects such as e-commerce websites\",\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 3}\n{Version Control & Collaboration (Git/GitHub) , 4}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nIbrahim farag abd elmawgoud,2520070,Iprahem30001@gmail.com,1228081024,,,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 2}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 2}\n{Kinematics & Motion Control , 2}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 2}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 3}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 2}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 2}\n{OpenCV & ONNX Runtime / TFLite , 2}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nAbdallah abass Mohamed gad,2520609,abdallahabass305@gmail.com,1015028240,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nRuqayya Abd  El Mawjood Hamed,2520406,ruqayyaabdelmawjwd@gmail.com,1145388901,,,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 2}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 2}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nAhmed Fathy ahmed laz,2520112,fathyumar3@gmail.com,1025601425,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nRahma Fayez,2520398,rahmefayze76@gmail.com,1040769179,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nAhlam Abdelbast Ebrhim,2560005,ahlamabdelbast525@gmail.com,1212337831,,,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 3}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 3}\n{Mechanical Engineering & CAD , 2}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 3}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 3}\",\"{Autodesk Fusion 360 / SolidWorks , 3}\n{KiCad EDA (v7.0+) / Proetus , 2}\n{PlatformIO / VS Code / Arduino IDE 2.x , 3}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 2}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 2}\n{OpenCV & ONNX Runtime / TFLite , 2}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 3}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\n", "skills": "Hard Skill,Technical Competency,Specific Technical Application,Soft Skill,Description,Engineering Layer,Technology,Function in Architecture\nEmbedded Systems & Firmware (C/C++),Low-Level Hardware Drivers & Real-Time Loops,\"Writing non-blocking C++ code, direct register manipulation, hardware timer interrupts, quadrature encoder decoding, and I2C/SPI/UART peripheral communication.\",Systematic Root-Cause Isolatio,The ability to evaluate engineering compromises objectively\u2014such as deciding whether to execute lightweight neural network inference locally on the Raspberry Pi for minimal latency versus invoking cloud APIs over WebSockets for higher model accuracy at the expense of network dependency.,Mechanical CAD,Autodesk Fusion 360 / SolidWorks,\"3D parametric chassis updates, component mounting layout, laser-cutting exports, and 3D printing STEP generation.\"\nHigh-Level Scripting & Middleware (Python),Computational Pipelines & ROS 2 Orchestration,\"Rapid prototyping of vision scripts, ROS 2 node creation, asynchronous API management, and binding computer vision algorithms.\",Critical Thinking & Architecture Trade-Off Analysis,\"Methodical troubleshooting across interconnected engineering layers. When a robot fails to navigate correctly, a engineer must systematically isolate whether the root cause is mechanical wheel slip, electromagnetic motor noise polluting sensor lines, ground loop voltage shifts, UART frame corruption, or a software deadlock in inter-thread communication.\",Electronic EDA,KiCad EDA (v7.0+),\"Schematic capture, custom component footprints, PCB layout routing, Design Rule Checking (DRC), and Gerber file export.\"\nVersion Control & Collaboration (Git/GitHub),Source Code Lifecycle Management,\"Branch management, atomic commits, pull request workflows, conflict resolution, version tagging, and automated rollback recovery.\",Safety-First Engineering Mindset (Fail-Safe Design),\"Anticipating hardware and environmental failure modes before physical deployment. This includes designing latching and non-latching emergency-stop protocols, setting up automatic software timeouts for lost control signals, and enforcing battery under-voltage cutoffs.\",Embedded Firmware,PlatformIO / VS Code / Arduino IDE 2.x,\"Multi-target C/C++ compilation, board package management for ESP32 and AVR Mega, and static code analysis.\"\nEmbedded Linux & SBC Administration,System Commissioning & POSIX Operations,\"Linux kernel configuration, GPIO access via libgpiod, multithreading, systemd service automation, and headless remote management.\",Adaptive Problem Solving & Agile Iteration,\"Embracing an iterative \"\"design-test-debug\"\" approach when dealing with physical unexpected real-world variables, such as varying floor friction, ambient light interference on camera vision, and unexpected structural chassis vibrations.\",SBC Operating System,Raspberry Pi OS (64-bit) / Ubuntu Server,\"Headless Linux operating system, system service configuration, and hardware bus management (I2C, SPI, UART, CSI).\"\nCircuit Design & EDA Routing,Schematic Capture & PCB Layout,\"KiCad EDA schematic design, multi-layer board stackup, trace sizing for high-current motor paths, and ground plane separation.\",Cross-Domain Systems Integration,\"Breaking down traditional engineering silos to integrate mechanical body design, electrical safety routing, low-level microcontrollers, and cloud/edge software into a unified functional system.\",Robotics Middleware,ROS 2 (Humble Hawksbill),\"Node pub/sub messaging, transform tree management (tf2), parameter management, and service orchestration.\"\nPower Electronics & Circuit Protection,Power Conditioning & Safety Isolation,\"Switching buck converter regulation (LM2596/MP2307), 3S Li-ion/LiPo BMS integration, optocoupler signal isolation, flyback diode protection, and TVS surge suppression.\",,,SLAM & Navigation,slam_toolbox & ROS 2 Nav2,\"Occupancy grid generation from LiDAR range vectors, global A* pathfinding, and local TEB trajectory optimization.\"\nMechanical Engineering & CAD,Parametric Modeling & Enclosures,\"2D/3D CAD in SolidWorks or Autodesk Fusion 360, enclosure design for 3D printing or laser cutting, center-of-gravity optimization, and chassis structural updates.\",,,Computer Vision & AI,OpenCV & ONNX Runtime / TFLite,\"Frame capture pipelines, camera calibration, object detection, and local execution of quantized AI models.\"\nKinematics & Motion Control,Dynamic Kinematics Modeling,\"Differential and 4-wheel Mecanum forward/inverse kinematics, PID loop tuning, and PWM duty-cycle mapping.\",,,Web & API Gateway,FastAPI (Python) / Express & WebSockets,\"Local and cloud RESTful JSON API endpoints, low-latency telemetry streaming, and web-based dashboard hosting.\"\nSensor Fusion & State Estimation,Mathematical Filtering,\"Complementary filtering, Extended Kalman Filters (EKF), Unscented Kalman Filters (UKF), and covariance matrix calculation.\",,,Simulation & Debugging,Gazebo / RViz2 / WebSockets Injection,\"3D physics simulation, spatial transform visualization, and manual WebSockets telemetry testing.\"\nComputer Vision & Spatial AI,Visual Perception & API Control,\"OpenCV video pipelines, camera calibration, local ONNX/TFLite model execution, and REST/WebSocket API integration.\",,,,,\nSLM Fine tuninig & Edge AI deployment,,Deploy and fine tune Small langauges models on microcontrollers,,,,,\n", "learning": "Topic name,Track ID,Track Name,Obligability,Skill,Platform,Link,Event ID,Invited/Assigned,Due to Date,Description,Archived,Deleted\nComplete Git & GitHub Course from Zero to Professional,1,Git & DevOps Mastery,Mandatory,\"Branching, Commits, Pull Requests, Conflict Resolution, Rollback\",YouTube (Elzero Web School),https://www.youtube.com/watch?v=ACOiGZoqC8w,learning-61cd4da535264aa9,,,,,\nLearn Git & GitHub Version Control System for Software,1,Git & DevOps Mastery,Mandatory,\"Local Repositories, Staging, Revert, Commit History\",YouTube (CloudKode),https://www.youtube.com/watch?v=fDkR0TDR9dI,learning-d728ae4de0374299,,,,,\nTeam Workflow and Software Life Cycle: Git Flow Workflows,1,Git & DevOps Mastery,Optional,\"Remote Repos, Merge Requests, Team Code Reviews\",,https://www.youtube.com/watch?v=AkIpdnup6G4,learning-8fa70608505346e6,,,,,\nBasics of C Programming for Microcontrollers,2,C & Embedded Systems,Mandatory,\"Pointers, Memory Allocation, Non-blocking millis() Loops\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=2247,learning-20731eab424048a3,,,,,\nDevice Driver Development and C Code Generation for Microcontrollers (Embedded C Drivers),2,C & Embedded Systems,Mandatory,\"Hardware Registers, ISR Interrupts, Quadrature Encoders, PWM Loop Tuning\",Learn In Depth,https://ad.learn-in-depth-store.com/course/embedded-system,learning-bd48b5fdb0ca4cd1,,,,,\nSoftware Interfacing for Microcontrollers via Protocols (I2C / SPI / UART),2,C & Embedded Systems,Mandatory,\"Serial Peripheral Drivers, Timer Hardware Interfacing\",YouTube (Eng. Ashraf AlMadhoun),https://www.youtube.com/watch?v=AC2WuElEjgg,learning-99710067932a4fe6,,,,,\nLinux System Administration and Software Components for Raspberry Pi,3,Embedded Linux & SBC Administration,Mandatory,\"Headless SSH Setup, Systemd Service Automation, POSIX Threads\",YouTube (Eng. Ashraf AlMadhoun),https://www.youtube.com/watch?v=AC2WuElEjgg,learning-e75a58efec7645ac,,,,,\nControlling SBC Inputs and Outputs using libgpiod and Python,3,Embedded Linux & SBC Administration,Mandatory,\"SBC GPIO Bus Control, Linux Hardware Kernel Drivers\",Learn In Depth,https://ad.learn-in-depth-store.com/course/embedded-system,learning-152b09f6e59241e3,,,,,\nBuilding IoT Gateways & Networks Track,3,Embedded Linux & SBC Administration,Optional,\"Linux Networking, Data Telemetry Buffering, System Services\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=2145,learning-bd393d83c3144934,,,,,\nPCB Design and Manufacturing using KiCad (In Lab),4,Electronics & PCB Design,Mandatory,\"KiCad Schematic Capture, Footprint Design, Design Rule Checks (DRC)\",YouTube (Dr. Walid Issa),https://www.youtube.com/watch?v=tKy9v-bi25U,learning-179013836b924ef7,,,,,\nMulti-Layer PCB Routing,4,Electronics & PCB Design,Mandatory,\"High-Current Motor Traces, Ground Plane Separation, Gerber Export\",YouTube (Specialized Electronics),https://www.youtube.com/watch?v=tt9BgSrsqPg,learning-5df13a6035f5448f,,,,,\n\"Design of Protection Circuits, Power Supply, and Signal Isolation (Electro-Safety)\",4,Electronics & PCB Design,Mandatory,\"Buck Regulators (LM2596), BMS 3S, Optocouplers, TVS Diodes\",YouTube,https://www.youtube.com/watch?v=W0y5D223NJ4,learning-fbbeffdc594f42a9,,,,,\nParametric Mechanical Design using Autodesk Fusion 360,5,Mechanical CAD & Structure,Mandatory,\"3D Parametric Modeling, Mounting Brackets, (.STL) 3D Printing\",YouTube,https://www.youtube.com/watch?v=RDiI3K4rias,learning-278d6a978f1742e0,,,,,\nRobot Chassis Design and Load Distribution from Scratch in SolidWorks,5,Mechanical CAD & Structure,Mandatory,\"Center of Gravity Optimization, Sheet Metal Laser Cutting (.DXF)\",YouTube,https://www.youtube.com/watch?v=XE9PlUljcyc,learning-e33d2a8284ab46af,,,,,\nChassis Assembly and Mechanical Interference Calculation (CAD Assemblies),5,Mechanical CAD & Structure,Optional,\"Mechanical Assembly Interference Checks, Chassis Tolerances\",YouTube,https://www.youtube.com/watch?v=ISf3moboQB0,learning-84ad5b6fd68e4e56,,,,,\nBasics of Robot Operating System ROS 2 (Humble) in Arabic,6,Robotics & ROS 2 Navigation,Mandatory,\"ROS 2 Nodes, Topic Pub/Sub, Service Orchestration\",YouTube,https://www.youtube.com/watch?v=T-k9t3QsoT4,learning-8466e498d49f4a51,,,,,\nMechanical Kinematics Calculations for Robots and Navigation Application (slam_toolbox & Nav2),6,Robotics & ROS 2 Navigation,Mandatory,\"Mecanum Inverse Kinematics, PID Tuning, TEB Local Planner\",YouTube / MaharaTech,https://www.youtube.com/watch?v=hMTxb8Y2cxI,learning-db047271a1614338,,,,,\nDeveloping Web-Based Robot Control Interfaces (WebSockets & FastAPI),6,Robotics & ROS 2 Navigation,Optional,\"Async WebSockets Telemetry, REST JSON API Gateways\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=16,learning-6ddef19e4a8a4e55,,,,,\nKalman Filter Mechanics and Sensor Fusion Application,7,Sensor Fusion & State Estimation,Mandatory,\"Complementary Filtering, MPU-6050 IMU, Gyro Angle Estimation\",YouTube,https://www.youtube.com/watch?v=SntZO7uBzxA,learning-628379172b294d65,,,,,\nExtended Kalman Filter (EKF) for Pose Estimation,7,Sensor Fusion & State Estimation,Mandatory,\"EKF Matrix Calculations, Noise Covariance Tuning (Q & R)\",YouTube,https://www.youtube.com/watch?v=SntZO7uBzxA,learning-5a3ea5566fcf4066,,,,,\nComputer Vision and Image Processing using OpenCV and Python,8,Computer Vision & Spatial AI,Mandatory,\"Camera Calibration, Frame Capture Pipelines, Object Tracking\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=2145,learning-8c461a237b064865,,,,,\nApplying AI Models on Edge Devices (ONNX / TFLite Edge AI),8,Computer Vision & Spatial AI,Mandatory,\"Quantized Model Execution, OpenCV Pipeline Integration\",Amideast / MaharaTech,https://www.amideast.org/tunisia/advancing-development-goals/experience-ai,learning-2c9ac95746d94280,,,,,\nIBM IoT Developer Track (AI and IoT),8,Computer Vision & Spatial AI,Optional,\"Telemetry Pipelines, Dynamic API AI Model Triggers\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=1265,learning-d2599406fb064997,,,,,\nBasics of TinyML and Model Deployment on Microcontrollers,9,SLM Fine-Tuning & Edge AI Deployment,Mandatory,\"Microcontroller Machine Learning Deployment, TinyML\",MaharaTech,https://maharatech.gov.eg/course/index.php?categoryid=8,learning-74f2ffa832834894,,,,,\nSLM Fine-Tuning & Quantization (Small Language Models),9,SLM Fine-Tuning & Edge AI Deployment,Mandatory,\"SLM Optimization, INT8 Model Quantization, Local Edge Inference\",MaharaTech / YouTube,https://maharatech.gov.eg/course/view.php?id=1265,learning-17b059a9bd9f4deb,,,,,\nLocal AI Applications based on Rapid Processing (Edge AI Control),9,SLM Fine-Tuning & Edge AI Deployment,Optional,\"Microcontroller AI Latency Tuning, Fallback Controller Logic\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=7075,learning-81177979e4504874,,,,,\n\"Fault Analysis, Correction, and Effective Engineering Risk Management (FMEA)\",10,Engineering Practice & Soft Skills,Mandatory,\"Failure Mode & Effects Analysis, Root-Cause Fault Isolation\",Edraak / MaharaTech,https://courses.edraak.org/courses/course-v1:edraak+RM101+T2_2020/course/,learning-e2020ffcccf741f2,,,,,\nCritical Thinking and Trade-off Analysis of Advanced Engineering Solutions,10,Engineering Practice & Soft Skills,Mandatory,\"Critical Thinking, Architecture System Trade-off Evaluation\",Edraak,https://courses.edraak.org/courses/course-v1:Edraak+CT100+2018_T2/course/,learning-78594a1b98ff4c5f,,,,,\nFail-Safe Engineering Design and Emergency Systems Management,10,Engineering Practice & Soft Skills,Mandatory,\"Safety-First Mindset, Emergency Stop Protocols, Hardware Redundancy\",Edraak,https://www.edraak.org/programs/specialization/project-management-1/,learning-6156197ebc96478a,,,,,\n", "meet": "Meeting title,Meeting Type,Date,Description,Attachments,Event ID,Invited/Assigned,Due to Date,Archived,Logging Enabled,Deleted\nProject overview,online,2026-07-30,overview about the project asfasf,,meet-cc33802661d4412a,,,,,\nRoobt,offline,2026-08-30,afsasfafs,,meet-be1fd4b61bfe41d1,,,,,\n", "tasks": "Task Title,Task description,Break down (DOD),Assignees,Status,Score,Feedback,ETA,ATA,Scale,Archived,Event ID,Due to Date,Evidence Links,Deleted\naa,aaaa,,Abdallah Refaat,Backlog,,,,,day,,task-5c73d54129a14534,,,\na,aff,af,Mohamed hamada shabaan,Completed,,,2,,week,TRUE,task-ffaf31b0ac334d0e,,,\nhard,a,ad,\"Abdallah Refaat,\u0646\u0648\u0631 \u064a\u0627\u0633\u0631 \u0632\u0643\u0631\u064a\u0627 \u0639\u0632\u0627\u0645\",Blocked,,,1,,week,TRUE,task-fa4ac6cda0d745cb,,,\n", "logs": "Event Type,Event ID,Event Name,Invited/Assigned,Attendees/Completed,Due to Date,Source ID,Archived,Deleted\nSkill,1,Python,\"Abdallah-Allam\nAbdelrahman M. Abdel-Fattah\nMohamed H. Shaban\nYoussef Hammam Masoud\nYoussef Wagdy El-Sayed\nAssem Walid Khamis\nMohamed Farhat Nasr\nMostafa Ahmed Sayed\nEzzat A. Ahmed Mbrok\nFares Ibrahim Mohamed\nIbrahim Faraj Abdel-Mawgoud\nAhmed Fathy Ahmed\nNour Yasser Zakaria\nAmani Bilal Abu Zeid\nShams Mohamed Abdel-Hakim\nManar Moussa Saeed\nMalak Ahmed Mohamed\nAlaa Mohamed El-Hefny\nSamah Mahdy Salah\nYasmin Samir Abdessalam\nAsmaa Ashraf Attia\nShams Mohamed Jaber\nShaymaa Emad Mohamed\",\"Youssef Hammam Masoud\nYoussef Wagdy El-Sayed\nAssem Walid Khamis\nMohamed Farhat Nasr\nMostafa Ahmed Sayed\nEzzat A. Ahmed Mbrok\nFares Ibrahim Mohamed\nIbrahim Faraj Abdel-Mawgoud\",2026-07-30,,TRUE,\nMeet,2,bbb,Abdallah-Allam,Abdallah-Allam,2026-07-30,,,\n", "activity": "Timestamp,Email,Action,Target,Details\n2026-09-12 14:11:37,muhamedrefaat777@gmail.com,createTask,aa,\"{\"\"assignees\"\":[\"\"Abdallah Refaat \"\"]}\"\n2026-09-12 18:49:34,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:49:36,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:49:41,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"InProgress\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:49:41,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Completed\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:49:43,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Blocked\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:49:53,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:50:00,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:50:15,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:51:24,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-13 00:11:30,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"InProgress\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:43:37,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:43:38,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Completed\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:43:38,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:43:39,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:45:47,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"InProgress\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:45:49,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:51:23,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:51:27,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:51:36,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"InProgress\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:51:44,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Completed\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:51:50,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Blocked\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:52:13,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:53:24,test.user@azar.com,createTask,a,\"{\"\"assignees\"\":[\"\"Mohamed hamada shabaan\"\"]}\"\n2026-09-14 11:53:32,test.user@azar.com,updateTask,a,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 12:00:00,test.user@azar.com,updateTask,a,\"{\"\"status\"\":\"\"Completed\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 20:49:52,test.user@azar.com,updateTask,a,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:28,test.user@azar.com,createTask,hard,\"{\"\"assignees\"\":[\"\"Abdallah Refaat\"\",\"\"\u0646\u0648\u0631 \u064a\u0627\u0633\u0631 \u0632\u0643\u0631\u064a\u0627 \u0639\u0632\u0627\u0645\"\"]}\"\n2026-10-01 21:12:36,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:38,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:40,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:49,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"InProgress\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:56,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Completed\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:59,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Blocked\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:13:18,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n", "admins": "Email,Name,Enabled\nabdallahallam1550@gmail.com,Abdallah Refaat Allam,TRUE\n", "skillEvents": "Event Name,Target Skill,Description,Date,Event ID,Invited/Assigned,Due to Date,Archived,Skill Category\n", "completions": "Timestamp,Event Type,Event ID,Event Name,Member ID,Name,Email,Evidence,Score,Submission ID,Status,Evidence File ID,Evidence URL,Evidence Filename,Evidence MIME Type,Evidence Size,Reviewer Email,Reviewer Name,Reviewed At,Review Note,Status Changed At,Status Changed By\n", "skillRequirements": "Member ID,Skill,Category,Required,Target Score\n", "subteams": "Subteam ID,Name,Description,Color,Active\nlegacy-1,Electronics & Embedded,,purple,TRUE\nlegacy-2,Software & AI,,teal,TRUE\nlegacy-3,Mechanics & Integration,,blue,TRUE\n", "memberships": "Subteam ID,Member ID,Role,Active\nlegacy-1,2521059,Member,TRUE\nlegacy-2,2520780,Leader,TRUE\nlegacy-2,2520186,Member,TRUE\nlegacy-1,2520594,Leader,TRUE\nlegacy-3,2520622,Member,TRUE\nlegacy-3,2540213,Leader,TRUE\nlegacy-1,2520189,Member,TRUE\nlegacy-3,2520448,Member,TRUE\nlegacy-2,2560172,Member,TRUE\nlegacy-1,2540004,Member,TRUE\nlegacy-3,2540244,Member,TRUE\nlegacy-2,2540300,Member,TRUE\nlegacy-1,2560129,Member,TRUE\nlegacy-3,2520756,Member,TRUE\nlegacy-2,2521242,Member,TRUE\nlegacy-1,2520190,Member,TRUE\nlegacy-3,2520175,Member,TRUE\nlegacy-2,2550031,Member,TRUE\nlegacy-1,2560148,Member,TRUE\nlegacy-3,2520070,Member,TRUE\nlegacy-2,2520609,Member,TRUE\nlegacy-1,2520406,Member,TRUE\nlegacy-3,2520112,Member,TRUE\nlegacy-2,2520398,Member,TRUE\nlegacy-1,2560005,Member,TRUE\n", "references": "Reference ID,Title,URL,Description,Added By,Added By Name,Added At,Deleted\n"}};
+const LOCAL_SEED = {"sheets": {"supervisor": "Supervisor", "team": "Team", "skills": "Skill", "learning": "Learning", "meet": "Meet", "tasks": "Task", "logs": "Log", "activity": "Activity", "admins": "Admins", "skillEvents": "SkillEvents", "completions": "Completion", "skillRequirements": "SkillRequirements", "subteams": "Subteams", "memberships": "TeamMemberships", "references": "References"}, "csv": {"supervisor": "Name,phone\nDr Bassant,17352734\nhttps://youtu.be/E2olFc-th7A?si=hVvhglltlywirFsF,\nhttps://teracourses.com/ar/course/c-plus-plus-course6?utm_source=chatgpt.com,\nhttps://teracourses.com/ar/course/c-plus-plus-course20?utm_source=chatgpt.com,\nhttps://www.youtube.com/watch?v=owCqVRbZlbg&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Algorithms+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+Data+Structures+Algorithms&utm_source=chatgpt.com,\nhttps://teracourses.com/ar/course/c-plus-plus-course6?utm_source=chatgpt.com,\nhttps://elzero.org/category/courses/git-and-github/?utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Linux+Command+Line+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Clean+Code+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Software+Engineering+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Computer+Architecture+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Operating+Systems+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Computer+Networks+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=SQL+Database+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nElectronic piller,\nhttps://www.youtube.com/watch?v=9payZya_FvI&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Digital+Logic+Design+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://www.youtube.com/watch?v=bCSeXFRBhLg&utm_source=chatgpt.com,\nhttps://www.youtube.com/watch?v=tfvtvwaKiYQ&utm_source=chatgpt.com,\nhttps://www.youtube.com/watch?v=yHoRxeWSgPY&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Arduino+Sensors+Actuators+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=DC+Motor+Motor+Driver+PWM+Arduino+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=UART+I2C+SPI+CAN+Embedded+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://robojax.com/tutorial_view.php?courseID=3&id=619&lang=ar&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Power+Electronics+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+%D9%83%D9%88%D8%B1%D8%B3&utm_source=chatgpt.com,\nhttps://www.youtube.com/watch?v=1T6lCwysl6s&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Electronics+Troubleshooting+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=Advanced+Embedded+Systems+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A&utm_source=chatgpt.com,\nhttps://www.youtube.com/results?search_query=FreeRTOS+%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A+Embedded&utm_source=chatgpt.com,\nMechanical Pillar,\nhttps://www.youtube.com/watch?v=gHg8mgppTSQ&utm_source=chatgpt.com,\nhttps://t.me/s/EngineeringTutorials?after=142&utm_source=chatgpt.com,\nhttps://teracourses.com/ar/course/solidworks-course4?utm_source=chatgpt.com,\nhttps://teracourses.com/ar/course/solidworks-course4?utm_source=chatgpt.com,\nhttps://arbcours.blogspot.com/2017/06/Course-Solidworks-training-for-beginner.html?utm_source=chatgpt.com,\nhttps://arbcours.blogspot.com/2017/06/Course-Solidworks-training-for-beginner.html?utm_source=chatgpt.com,\nMahara-Tech,\nhttps://maharatech.gov.eg/course/view.php?id=2247&utm_source=chatgpt.com,\nhttps://maharatech.gov.eg/course/view.php?id=2271&lang=ar&utm_source=chatgpt.com,\nhttps://stagging.maharatech.gov.eg/course/view.php?id=2206&utm_source=chatgpt.com,\nhttps://maharatech.gov.eg/course/view.php?id=32&utm_source=chatgpt.com,\nhttps://maharatech.gov.eg/course/view.php?id=14&lang=ar&utm_source=chatgpt.com,\nhttps://maharatech.gov.eg/course/view.php?id=2368&lang=en&utm_source=chatgpt.com,\nhttps://maharatech.gov.eg/course/index.php?lang=ar&utm_source=chatgpt.com,\n", "team": "Name,ID,Mail,Phone number,Rule,overview,Hard Skill,Soft Skill,Technology,Personality,Abilities,Education,Role,Reports To,Department,Aliases,Knowledge,Skills,Active\nAbdallah Refaat Allam,2520606,abdallahallam1550@gmail.com,1091157494,,\"First-year IT student passionate about Robotics and Embedded Systems. Currently working on an autonomous robot using Arduino and ESP32, with hands-on experience in sensors, motor control, and communication systems. Eager to learn and gain practical experience in robotics.\",\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 2}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 2}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team Leader,,,\"Abdallah Allm\nAbdallah-Allam\nAbdallah Refaat\",,,TRUE\n\u0646\u0648\u0631 \u064a\u0627\u0633\u0631 \u0632\u0643\u0631\u064a\u0627 \u0639\u0632\u0627\u0645,2521059,Nourazzam589@gmail.com,1277251600,,\u0646\u0639\u0645,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nMohamed hamada shabaan,2520780,mojo52830@gmail.com,1025844001,,\"A passion for embedded systems and learning, and contributing as much as I can ASAR Tim, I have a modest experience in programming languages and operating robotics, and I'm always trying to move forward, and I hope to introduce Tim's active.\",\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 3}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 3}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 2}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 3}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 2}\n{slam_toolbox & ROS 2 Nav2 , 2}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Leader,2520606,Software & AI,,,,TRUE\nAmany Bilal Abo zaid Deffalla,2520186,amanybilal36@gmail.com,1208185428,,,\"{Embedded Systems & Firmware (C/C++) , 3}\n{High-Level Scripting & Middleware (Python) , 3}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 2}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 3}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nAbdelrhman Mohamed Abdelfttah Soliman,2520594,abdelrhmanalnagar18@gmail.com,1025031789,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Leader,2520606,Electronics & Embedded,,,,TRUE\nEzzat Abdel Rafea Ahmed,2520622,ztbdalraf82@gmail.com,1226286900,,\u062a\u062e\u0635\u0635 \u062a\u0643\u0646\u0648\u0644\u0648\u062c\u064a\u0627 \u0648\u0645\u0639\u0644\u0648\u0645\u0627\u062a \u0648\u0634\u0628\u0643\u0627\u062a \u0644\u062f\u064a \u0634\u063a\u0641 \u0639\u0645\u0644 \u0641\u064a \u0627\u0646\u0638\u0645\u0647 \u0643\u0627\u0645\u064a\u0631\u0627\u062a ip cctv  \u0627\u0633\u0639\u064a \u0644\u062a\u0637\u0648\u064a\u0631 \u0648\u0627\u0644\u0648\u0635\u0648\u0644 \u0627\u0644\u0639\u0645\u0644 \u0641\u064a \u0634\u0631\u0643\u0647 Cisco,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nMohamed farhat nasr ali,2540213,mohamedfarahat555566@gmail.com,1095844217,,\"Motivated Information Technology student with a strong interest in programming and software development. Currently developing my skills in C, C++, Python, and computer networks. Eager to learn new technologies, gain practical experience, and contribute to real-world projects.\",\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 2}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 2}\n{Kinematics & Motion Control , 2}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 2}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 2}\",\"{Autodesk Fusion 360 / SolidWorks , 2}\n{KiCad EDA (v7.0+) / Proetus , 2}\n{PlatformIO / VS Code / Arduino IDE 2.x , 2}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 2}\n{ROS 2 (Humble Hawksbill) , 2}\n{slam_toolbox & ROS 2 Nav2 , 2}\n{OpenCV & ONNX Runtime / TFLite , 2}\n{FastAPI (Python) / Express & WebSockets , 3}\n{Gazebo / RViz2 / WebSockets Injection , 2}\",,,,Leader,2520606,Mechanics & Integration,,,,TRUE\nAmal Mohamed Youssef Mahmoud,2520189,amlmhmdywsf7@gmail.com,1277166793,,,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nZiyadmohamed abd elrady,2520448,ziyadmohamed7689@gmail.com,1026484558,,..,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 3}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 3}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 2}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 3}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nFatma Magdy Issa Abdel Baqi,2560172,fm3192820@gmail.com,1067110418,,\"A 2nd-year Information Technology student at Borg El-Arab Technological University with hands-on experience in AI development. In my 1st year, I served as the AI Specialist for a Smart University Assistant project, where I developed an intelligent conversational AI integrated with a Telegram bot, web platform, and dedicated hardware device. The system automated student-faculty communication, real-time schedule updates, and instant query answering. I am eager to join a dedicated team for our 2nd-year graduation project to apply my AI skills, collaborate on innovative solutions, and build impactful technology together.\",\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 2}\n{Circuit Design & EDA Routing , 3}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 2}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 3}\n{Cross-Domain Systems Integration , 3}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 2}\n{PlatformIO / VS Code / Arduino IDE 2.x , 2}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 2}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 2}\n{FastAPI (Python) / Express & WebSockets , 3}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nAhmed Mohamed Abu El-Fadl Ramadan,2540004,ahmedcor90@gmail.com,1283920280,,\"Electrical Installation graduate from technical secondary school with 95.3%, moved to IT with Excellent grade and got Very Good in my second IT semester. Built and improved a university guide chatbot using Groq API on my own, made a simple backend under time pressure, and picked the best local AI model via Ollama that fits Raspberry Pi as an offline backup. Currently learning C, Git/GitHub and Linux basics. Ready to contribute and grow through hands on work.\",\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 2}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 2}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nMostafa Ahmed Sayed Ali Abou baker,2540244,mostafaabuobaker999@gmail.com,1032495429,,,\"{Embedded Systems & Firmware (C/C++) , 3}\n{High-Level Scripting & Middleware (Python) , 3}\n{Version Control & Collaboration (Git/GitHub) , 3}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 3}\n{Mechanical Engineering & CAD , 3}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\n\u064a\u0648\u0633\u0641 \u0648\u062c\u062f\u064a \u0627\u0644\u0633\u064a\u062f \u0627\u062d\u0645\u062f,2540300,wagdeyyoussef@gmail.com,1200795169,,\u0627\u0646\u0627 \u062e\u0628\u0631\u062a\u064a \u0645\u062d\u062f\u0648\u062f\u0647 \u0628\u0633 \u0627\u0644\u064a \u0628\u064a\u062a\u0637\u0644\u0628 \u0645\u0646\u064a \u0628\u0639\u0645\u0644\u0647 \u0627\u064a\u0627 \u0643\u0627\u0646 \u062d\u062a\u0649 \u0644\u0648 \u0647\u062a\u0639\u0644\u0645\u0647 \u0639\u0627\u062f\u064a,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 2}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nShams Mohammed Abd-ELhakim Galal,2560129,shamsgalal69@gmail.com,1508195848,,\"I'm a student in the Department of Information Technology, and I am interested in programming, embedded systems, and robotics. I have experience with Arduino, ESP32, and Proteus, and a basic understanding of C/C++, Python, HTML, and JavaScript. I also have a foundational knowledge of networking and cybersecurity. I am eager to learn new technologies, develop my technical skills, and work as part of a team.\",\"{Embedded Systems & Firmware (C/C++) , 4}\n{High-Level Scripting & Middleware (Python) , 4}\n{Version Control & Collaboration (Git/GitHub) , 3}\n{Embedded Linux & SBC Administration , 3}\n{Circuit Design & EDA Routing , 3}\n{Power Electronics & Circuit Protection , 4}\n{Mechanical Engineering & CAD , 3}\n{Kinematics & Motion Control , 3}\n{Sensor Fusion & State Estimation , 3}\n{Computer Vision & Spatial AI , 4}\n{SLM Fine tuning & Edge AI deployment , 3}\",\"{Systematic Root-Cause Isolatio , 4}\n{Critical Thinking & Architecture Trade-Off Analysis , 4}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 3}\n{Adaptive Problem Solving & Agile Iteration , 4}\n{Cross-Domain Systems Integration , 3}\",\"{Autodesk Fusion 360 / SolidWorks , 4}\n{KiCad EDA (v7.0+) / Proetus , 3}\n{PlatformIO / VS Code / Arduino IDE 2.x , 4}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 3}\n{ROS 2 (Humble Hawksbill) , 3}\n{slam_toolbox & ROS 2 Nav2 , 2}\n{OpenCV & ONNX Runtime / TFLite , 3}\n{FastAPI (Python) / Express & WebSockets , 4}\n{Gazebo / RViz2 / WebSockets Injection , 2}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nMohamed Elhot,2520756,mohamed_elhot13@gmail.com,1282073791,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nShams Mohamed Gaber Eldeeb,2521242,shamseldeeb946@gmail.com,1021639139,,\"I am a motivated IT student with a strong interest in robotics and embedded systems. I have previous experience working on ASAR's project, where I was involved in the hardware team. This experience helped me develop my teamwork, problem-solving, and practical engineering skills. I am eager to continue learning, improve my technical abilities, and contribute to ASAR's robotics projects, especially in hardware integration and control systems.\",\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nOmnia Ahmed Samir,2520190,Omniasamir775@gmail.com,1144001142,,,\"{Embedded Systems & Firmware (C/C++) , 3}\n{High-Level Scripting & Middleware (Python) , 3}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 3}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 3}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 3}\n{Critical Thinking & Architecture Trade-Off Analysis , 4}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 3}\n{Adaptive Problem Solving & Agile Iteration , 4}\n{Cross-Domain Systems Integration , 3}\",\"{Autodesk Fusion 360 / SolidWorks , 2}\n{KiCad EDA (v7.0+) / Proetus , 2}\n{PlatformIO / VS Code / Arduino IDE 2.x , 3}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nA\u2019laa Mohamed Elhafny,2520175,lolamoham2000@gmail.com,1143116077,,,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 2}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 2}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nAsmaa Aahraf,2550031,asmaaashraf1292007@gmail.com,1061672541,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nassem waleed khamis saleh,2560148,assemwaleed321@gmail.com,1021881710,,\"I am currently studing in information technology department\nI am a fullstack web developer\nI have been working on several large-scaled projects such as e-commerce websites\",\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 3}\n{Version Control & Collaboration (Git/GitHub) , 4}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nIbrahim farag abd elmawgoud,2520070,Iprahem30001@gmail.com,1228081024,,,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 2}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 2}\n{Kinematics & Motion Control , 2}\n{Sensor Fusion & State Estimation , 2}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 2}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 3}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 2}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 2}\n{OpenCV & ONNX Runtime / TFLite , 2}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nAbdallah abass Mohamed gad,2520609,abdallahabass305@gmail.com,1015028240,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nRuqayya Abd  El Mawjood Hamed,2520406,ruqayyaabdelmawjwd@gmail.com,1145388901,,,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 2}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 2}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 2}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 2}\n{Cross-Domain Systems Integration , 2}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 2}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\nAhmed Fathy ahmed laz,2520112,fathyumar3@gmail.com,1025601425,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 1}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 1}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2540213,Mechanics & Integration,,,,TRUE\nRahma Fayez,2520398,rahmefayze76@gmail.com,1040769179,,,\"{Embedded Systems & Firmware (C/C++) , 1}\n{High-Level Scripting & Middleware (Python) , 2}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 1}\n{Power Electronics & Circuit Protection , 2}\n{Mechanical Engineering & CAD , 1}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 1}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 1}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 1}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 1}\",\"{Autodesk Fusion 360 / SolidWorks , 1}\n{KiCad EDA (v7.0+) / Proetus , 1}\n{PlatformIO / VS Code / Arduino IDE 2.x , 1}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 1}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 1}\n{OpenCV & ONNX Runtime / TFLite , 1}\n{FastAPI (Python) / Express & WebSockets , 1}\n{Gazebo / RViz2 / WebSockets Injection , 1}\",,,,Team member,2520780,Software & AI,,,,TRUE\nAhlam Abdelbast Ebrhim,2560005,ahlamabdelbast525@gmail.com,1212337831,,,\"{Embedded Systems & Firmware (C/C++) , 2}\n{High-Level Scripting & Middleware (Python) , 3}\n{Version Control & Collaboration (Git/GitHub) , 1}\n{Embedded Linux & SBC Administration , 1}\n{Circuit Design & EDA Routing , 2}\n{Power Electronics & Circuit Protection , 3}\n{Mechanical Engineering & CAD , 2}\n{Kinematics & Motion Control , 1}\n{Sensor Fusion & State Estimation , 3}\n{Computer Vision & Spatial AI , 1}\n{SLM Fine tuning & Edge AI deployment , 1}\",\"{Systematic Root-Cause Isolatio , 2}\n{Critical Thinking & Architecture Trade-Off Analysis , 1}\n{Safety-First Engineering Mindset (Fail-Safe Design) , 2}\n{Adaptive Problem Solving & Agile Iteration , 1}\n{Cross-Domain Systems Integration , 3}\",\"{Autodesk Fusion 360 / SolidWorks , 3}\n{KiCad EDA (v7.0+) / Proetus , 2}\n{PlatformIO / VS Code / Arduino IDE 2.x , 3}\n{Raspberry Pi OS (64-bit) / Ubuntu Server , 2}\n{ROS 2 (Humble Hawksbill) , 1}\n{slam_toolbox & ROS 2 Nav2 , 2}\n{OpenCV & ONNX Runtime / TFLite , 2}\n{FastAPI (Python) / Express & WebSockets , 2}\n{Gazebo / RViz2 / WebSockets Injection , 3}\",,,,Team member,2520594,Electronics & Embedded,,,,TRUE\n", "skills": "Hard Skill,Technical Competency,Specific Technical Application,Soft Skill,Description,Engineering Layer,Technology,Function in Architecture\nEmbedded Systems & Firmware (C/C++),Low-Level Hardware Drivers & Real-Time Loops,\"Writing non-blocking C++ code, direct register manipulation, hardware timer interrupts, quadrature encoder decoding, and I2C/SPI/UART peripheral communication.\",Systematic Root-Cause Isolatio,The ability to evaluate engineering compromises objectively\u2014such as deciding whether to execute lightweight neural network inference locally on the Raspberry Pi for minimal latency versus invoking cloud APIs over WebSockets for higher model accuracy at the expense of network dependency.,Mechanical CAD,Autodesk Fusion 360 / SolidWorks,\"3D parametric chassis updates, component mounting layout, laser-cutting exports, and 3D printing STEP generation.\"\nHigh-Level Scripting & Middleware (Python),Computational Pipelines & ROS 2 Orchestration,\"Rapid prototyping of vision scripts, ROS 2 node creation, asynchronous API management, and binding computer vision algorithms.\",Critical Thinking & Architecture Trade-Off Analysis,\"Methodical troubleshooting across interconnected engineering layers. When a robot fails to navigate correctly, a engineer must systematically isolate whether the root cause is mechanical wheel slip, electromagnetic motor noise polluting sensor lines, ground loop voltage shifts, UART frame corruption, or a software deadlock in inter-thread communication.\",Electronic EDA,KiCad EDA (v7.0+),\"Schematic capture, custom component footprints, PCB layout routing, Design Rule Checking (DRC), and Gerber file export.\"\nVersion Control & Collaboration (Git/GitHub),Source Code Lifecycle Management,\"Branch management, atomic commits, pull request workflows, conflict resolution, version tagging, and automated rollback recovery.\",Safety-First Engineering Mindset (Fail-Safe Design),\"Anticipating hardware and environmental failure modes before physical deployment. This includes designing latching and non-latching emergency-stop protocols, setting up automatic software timeouts for lost control signals, and enforcing battery under-voltage cutoffs.\",Embedded Firmware,PlatformIO / VS Code / Arduino IDE 2.x,\"Multi-target C/C++ compilation, board package management for ESP32 and AVR Mega, and static code analysis.\"\nEmbedded Linux & SBC Administration,System Commissioning & POSIX Operations,\"Linux kernel configuration, GPIO access via libgpiod, multithreading, systemd service automation, and headless remote management.\",Adaptive Problem Solving & Agile Iteration,\"Embracing an iterative \"\"design-test-debug\"\" approach when dealing with physical unexpected real-world variables, such as varying floor friction, ambient light interference on camera vision, and unexpected structural chassis vibrations.\",SBC Operating System,Raspberry Pi OS (64-bit) / Ubuntu Server,\"Headless Linux operating system, system service configuration, and hardware bus management (I2C, SPI, UART, CSI).\"\nCircuit Design & EDA Routing,Schematic Capture & PCB Layout,\"KiCad EDA schematic design, multi-layer board stackup, trace sizing for high-current motor paths, and ground plane separation.\",Cross-Domain Systems Integration,\"Breaking down traditional engineering silos to integrate mechanical body design, electrical safety routing, low-level microcontrollers, and cloud/edge software into a unified functional system.\",Robotics Middleware,ROS 2 (Humble Hawksbill),\"Node pub/sub messaging, transform tree management (tf2), parameter management, and service orchestration.\"\nPower Electronics & Circuit Protection,Power Conditioning & Safety Isolation,\"Switching buck converter regulation (LM2596/MP2307), 3S Li-ion/LiPo BMS integration, optocoupler signal isolation, flyback diode protection, and TVS surge suppression.\",,,SLAM & Navigation,slam_toolbox & ROS 2 Nav2,\"Occupancy grid generation from LiDAR range vectors, global A* pathfinding, and local TEB trajectory optimization.\"\nMechanical Engineering & CAD,Parametric Modeling & Enclosures,\"2D/3D CAD in SolidWorks or Autodesk Fusion 360, enclosure design for 3D printing or laser cutting, center-of-gravity optimization, and chassis structural updates.\",,,Computer Vision & AI,OpenCV & ONNX Runtime / TFLite,\"Frame capture pipelines, camera calibration, object detection, and local execution of quantized AI models.\"\nKinematics & Motion Control,Dynamic Kinematics Modeling,\"Differential and 4-wheel Mecanum forward/inverse kinematics, PID loop tuning, and PWM duty-cycle mapping.\",,,Web & API Gateway,FastAPI (Python) / Express & WebSockets,\"Local and cloud RESTful JSON API endpoints, low-latency telemetry streaming, and web-based dashboard hosting.\"\nSensor Fusion & State Estimation,Mathematical Filtering,\"Complementary filtering, Extended Kalman Filters (EKF), Unscented Kalman Filters (UKF), and covariance matrix calculation.\",,,Simulation & Debugging,Gazebo / RViz2 / WebSockets Injection,\"3D physics simulation, spatial transform visualization, and manual WebSockets telemetry testing.\"\nComputer Vision & Spatial AI,Visual Perception & API Control,\"OpenCV video pipelines, camera calibration, local ONNX/TFLite model execution, and REST/WebSocket API integration.\",,,,,\nSLM Fine tuninig & Edge AI deployment,,Deploy and fine tune Small langauges models on microcontrollers,,,,,\n", "learning": "Topic name,Track ID,Track Name,Obligability,Skill,Platform,Link,Event ID,Invited/Assigned,Due to Date,Description,Archived,Deleted\nComplete Git & GitHub Course from Zero to Professional,1,Git & DevOps Mastery,Mandatory,\"Branching, Commits, Pull Requests, Conflict Resolution, Rollback\",YouTube (Elzero Web School),https://www.youtube.com/watch?v=ACOiGZoqC8w,learning-61cd4da535264aa9,,,,,\nLearn Git & GitHub Version Control System for Software,1,Git & DevOps Mastery,Mandatory,\"Local Repositories, Staging, Revert, Commit History\",YouTube (CloudKode),https://www.youtube.com/watch?v=fDkR0TDR9dI,learning-d728ae4de0374299,,,,,\nTeam Workflow and Software Life Cycle: Git Flow Workflows,1,Git & DevOps Mastery,Optional,\"Remote Repos, Merge Requests, Team Code Reviews\",,https://www.youtube.com/watch?v=AkIpdnup6G4,learning-8fa70608505346e6,,,,,\nBasics of C Programming for Microcontrollers,2,C & Embedded Systems,Mandatory,\"Pointers, Memory Allocation, Non-blocking millis() Loops\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=2247,learning-20731eab424048a3,,,,,\nDevice Driver Development and C Code Generation for Microcontrollers (Embedded C Drivers),2,C & Embedded Systems,Mandatory,\"Hardware Registers, ISR Interrupts, Quadrature Encoders, PWM Loop Tuning\",Learn In Depth,https://ad.learn-in-depth-store.com/course/embedded-system,learning-bd48b5fdb0ca4cd1,,,,,\nSoftware Interfacing for Microcontrollers via Protocols (I2C / SPI / UART),2,C & Embedded Systems,Mandatory,\"Serial Peripheral Drivers, Timer Hardware Interfacing\",YouTube (Eng. Ashraf AlMadhoun),https://www.youtube.com/watch?v=AC2WuElEjgg,learning-99710067932a4fe6,,,,,\nLinux System Administration and Software Components for Raspberry Pi,3,Embedded Linux & SBC Administration,Mandatory,\"Headless SSH Setup, Systemd Service Automation, POSIX Threads\",YouTube (Eng. Ashraf AlMadhoun),https://www.youtube.com/watch?v=AC2WuElEjgg,learning-e75a58efec7645ac,,,,,\nControlling SBC Inputs and Outputs using libgpiod and Python,3,Embedded Linux & SBC Administration,Mandatory,\"SBC GPIO Bus Control, Linux Hardware Kernel Drivers\",Learn In Depth,https://ad.learn-in-depth-store.com/course/embedded-system,learning-152b09f6e59241e3,,,,,\nBuilding IoT Gateways & Networks Track,3,Embedded Linux & SBC Administration,Optional,\"Linux Networking, Data Telemetry Buffering, System Services\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=2145,learning-bd393d83c3144934,,,,,\nPCB Design and Manufacturing using KiCad (In Lab),4,Electronics & PCB Design,Mandatory,\"KiCad Schematic Capture, Footprint Design, Design Rule Checks (DRC)\",YouTube (Dr. Walid Issa),https://www.youtube.com/watch?v=tKy9v-bi25U,learning-179013836b924ef7,,,,,\nMulti-Layer PCB Routing,4,Electronics & PCB Design,Mandatory,\"High-Current Motor Traces, Ground Plane Separation, Gerber Export\",YouTube (Specialized Electronics),https://www.youtube.com/watch?v=tt9BgSrsqPg,learning-5df13a6035f5448f,,,,,\n\"Design of Protection Circuits, Power Supply, and Signal Isolation (Electro-Safety)\",4,Electronics & PCB Design,Mandatory,\"Buck Regulators (LM2596), BMS 3S, Optocouplers, TVS Diodes\",YouTube,https://www.youtube.com/watch?v=W0y5D223NJ4,learning-fbbeffdc594f42a9,,,,,\nParametric Mechanical Design using Autodesk Fusion 360,5,Mechanical CAD & Structure,Mandatory,\"3D Parametric Modeling, Mounting Brackets, (.STL) 3D Printing\",YouTube,https://www.youtube.com/watch?v=RDiI3K4rias,learning-278d6a978f1742e0,,,,,\nRobot Chassis Design and Load Distribution from Scratch in SolidWorks,5,Mechanical CAD & Structure,Mandatory,\"Center of Gravity Optimization, Sheet Metal Laser Cutting (.DXF)\",YouTube,https://www.youtube.com/watch?v=XE9PlUljcyc,learning-e33d2a8284ab46af,,,,,\nChassis Assembly and Mechanical Interference Calculation (CAD Assemblies),5,Mechanical CAD & Structure,Optional,\"Mechanical Assembly Interference Checks, Chassis Tolerances\",YouTube,https://www.youtube.com/watch?v=ISf3moboQB0,learning-84ad5b6fd68e4e56,,,,,\nBasics of Robot Operating System ROS 2 (Humble) in Arabic,6,Robotics & ROS 2 Navigation,Mandatory,\"ROS 2 Nodes, Topic Pub/Sub, Service Orchestration\",YouTube,https://www.youtube.com/watch?v=T-k9t3QsoT4,learning-8466e498d49f4a51,,,,,\nMechanical Kinematics Calculations for Robots and Navigation Application (slam_toolbox & Nav2),6,Robotics & ROS 2 Navigation,Mandatory,\"Mecanum Inverse Kinematics, PID Tuning, TEB Local Planner\",YouTube / MaharaTech,https://www.youtube.com/watch?v=hMTxb8Y2cxI,learning-db047271a1614338,,,,,\nDeveloping Web-Based Robot Control Interfaces (WebSockets & FastAPI),6,Robotics & ROS 2 Navigation,Optional,\"Async WebSockets Telemetry, REST JSON API Gateways\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=16,learning-6ddef19e4a8a4e55,,,,,\nKalman Filter Mechanics and Sensor Fusion Application,7,Sensor Fusion & State Estimation,Mandatory,\"Complementary Filtering, MPU-6050 IMU, Gyro Angle Estimation\",YouTube,https://www.youtube.com/watch?v=SntZO7uBzxA,learning-628379172b294d65,,,,,\nExtended Kalman Filter (EKF) for Pose Estimation,7,Sensor Fusion & State Estimation,Mandatory,\"EKF Matrix Calculations, Noise Covariance Tuning (Q & R)\",YouTube,https://www.youtube.com/watch?v=SntZO7uBzxA,learning-5a3ea5566fcf4066,,,,,\nComputer Vision and Image Processing using OpenCV and Python,8,Computer Vision & Spatial AI,Mandatory,\"Camera Calibration, Frame Capture Pipelines, Object Tracking\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=2145,learning-8c461a237b064865,,,,,\nApplying AI Models on Edge Devices (ONNX / TFLite Edge AI),8,Computer Vision & Spatial AI,Mandatory,\"Quantized Model Execution, OpenCV Pipeline Integration\",Amideast / MaharaTech,https://www.amideast.org/tunisia/advancing-development-goals/experience-ai,learning-2c9ac95746d94280,,,,,\nIBM IoT Developer Track (AI and IoT),8,Computer Vision & Spatial AI,Optional,\"Telemetry Pipelines, Dynamic API AI Model Triggers\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=1265,learning-d2599406fb064997,,,,,\nBasics of TinyML and Model Deployment on Microcontrollers,9,SLM Fine-Tuning & Edge AI Deployment,Mandatory,\"Microcontroller Machine Learning Deployment, TinyML\",MaharaTech,https://maharatech.gov.eg/course/index.php?categoryid=8,learning-74f2ffa832834894,,,,,\nSLM Fine-Tuning & Quantization (Small Language Models),9,SLM Fine-Tuning & Edge AI Deployment,Mandatory,\"SLM Optimization, INT8 Model Quantization, Local Edge Inference\",MaharaTech / YouTube,https://maharatech.gov.eg/course/view.php?id=1265,learning-17b059a9bd9f4deb,,,,,\nLocal AI Applications based on Rapid Processing (Edge AI Control),9,SLM Fine-Tuning & Edge AI Deployment,Optional,\"Microcontroller AI Latency Tuning, Fallback Controller Logic\",MaharaTech,https://maharatech.gov.eg/course/view.php?id=7075,learning-81177979e4504874,,,,,\n\"Fault Analysis, Correction, and Effective Engineering Risk Management (FMEA)\",10,Engineering Practice & Soft Skills,Mandatory,\"Failure Mode & Effects Analysis, Root-Cause Fault Isolation\",Edraak / MaharaTech,https://courses.edraak.org/courses/course-v1:edraak+RM101+T2_2020/course/,learning-e2020ffcccf741f2,,,,,\nCritical Thinking and Trade-off Analysis of Advanced Engineering Solutions,10,Engineering Practice & Soft Skills,Mandatory,\"Critical Thinking, Architecture System Trade-off Evaluation\",Edraak,https://courses.edraak.org/courses/course-v1:Edraak+CT100+2018_T2/course/,learning-78594a1b98ff4c5f,,,,,\nFail-Safe Engineering Design and Emergency Systems Management,10,Engineering Practice & Soft Skills,Mandatory,\"Safety-First Mindset, Emergency Stop Protocols, Hardware Redundancy\",Edraak,https://www.edraak.org/programs/specialization/project-management-1/,learning-6156197ebc96478a,,,,,\n", "meet": "Meeting title,Meeting Type,Date,Description,Attachments,Event ID,Invited/Assigned,Due to Date,Archived,Logging Enabled,Deleted,Meeting Time,Obligation,Optional Attendees\nProject overview,online,2026-07-30,overview about the project asfasf,,meet-cc33802661d4412a,,,,,,,,\nRoobt,offline,2026-08-30,afsasfafs,,meet-be1fd4b61bfe41d1,,,,,,,,\n", "tasks": "Task Title,Task description,Break down (DOD),Assignees,Status,Score,Feedback,ETA,ATA,Scale,Archived,Event ID,Due to Date,Evidence Links,Deleted,Task Attachments\naa,aaaa,,Abdallah Refaat,Backlog,,,,,day,,task-5c73d54129a14534,,,,\na,aff,af,Mohamed hamada shabaan,Completed,,,2,,week,TRUE,task-ffaf31b0ac334d0e,,,,\nhard,a,ad,\"Abdallah Refaat,\u0646\u0648\u0631 \u064a\u0627\u0633\u0631 \u0632\u0643\u0631\u064a\u0627 \u0639\u0632\u0627\u0645\",Blocked,,,1,,week,TRUE,task-fa4ac6cda0d745cb,,,,\n", "logs": "Event Type,Event ID,Event Name,Invited/Assigned,Attendees/Completed,Due to Date,Source ID,Archived,Deleted\nSkill,1,Python,\"Abdallah-Allam\nAbdelrahman M. Abdel-Fattah\nMohamed H. Shaban\nYoussef Hammam Masoud\nYoussef Wagdy El-Sayed\nAssem Walid Khamis\nMohamed Farhat Nasr\nMostafa Ahmed Sayed\nEzzat A. Ahmed Mbrok\nFares Ibrahim Mohamed\nIbrahim Faraj Abdel-Mawgoud\nAhmed Fathy Ahmed\nNour Yasser Zakaria\nAmani Bilal Abu Zeid\nShams Mohamed Abdel-Hakim\nManar Moussa Saeed\nMalak Ahmed Mohamed\nAlaa Mohamed El-Hefny\nSamah Mahdy Salah\nYasmin Samir Abdessalam\nAsmaa Ashraf Attia\nShams Mohamed Jaber\nShaymaa Emad Mohamed\",\"Youssef Hammam Masoud\nYoussef Wagdy El-Sayed\nAssem Walid Khamis\nMohamed Farhat Nasr\nMostafa Ahmed Sayed\nEzzat A. Ahmed Mbrok\nFares Ibrahim Mohamed\nIbrahim Faraj Abdel-Mawgoud\",2026-07-30,,TRUE,\nMeet,2,bbb,Abdallah-Allam,Abdallah-Allam,2026-07-30,,,\n", "activity": "Timestamp,Email,Action,Target,Details\n2026-09-12 14:11:37,muhamedrefaat777@gmail.com,createTask,aa,\"{\"\"assignees\"\":[\"\"Abdallah Refaat \"\"]}\"\n2026-09-12 18:49:34,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:49:36,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:49:41,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"InProgress\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:49:41,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Completed\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:49:43,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Blocked\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:49:53,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:50:00,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:50:15,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-12 18:51:24,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-13 00:11:30,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"InProgress\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:43:37,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:43:38,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Completed\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:43:38,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:43:39,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:45:47,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"InProgress\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:45:49,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:51:23,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:51:27,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:51:36,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"InProgress\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:51:44,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Completed\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:51:50,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Blocked\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:52:13,test.user@azar.com,updateTask,aa,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 11:53:24,test.user@azar.com,createTask,a,\"{\"\"assignees\"\":[\"\"Mohamed hamada shabaan\"\"]}\"\n2026-09-14 11:53:32,test.user@azar.com,updateTask,a,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-09-14 12:00:00,test.user@azar.com,updateTask,a,\"{\"\"status\"\":\"\"Completed\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 20:49:52,test.user@azar.com,updateTask,a,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:28,test.user@azar.com,createTask,hard,\"{\"\"assignees\"\":[\"\"Abdallah Refaat\"\",\"\"\u0646\u0648\u0631 \u064a\u0627\u0633\u0631 \u0632\u0643\u0631\u064a\u0627 \u0639\u0632\u0627\u0645\"\"]}\"\n2026-10-01 21:12:36,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:38,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Backlog\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:40,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:49,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"InProgress\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:56,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Completed\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:12:59,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Blocked\"\",\"\"score\"\":\"\"\"\"}\"\n2026-10-01 21:13:18,test.user@azar.com,updateTask,hard,\"{\"\"status\"\":\"\"Pending\"\",\"\"score\"\":\"\"\"\"}\"\n", "admins": "Email,Name,Enabled\nabdallahallam1550@gmail.com,Abdallah Refaat Allam,TRUE\n", "skillEvents": "Event Name,Target Skill,Description,Date,Event ID,Invited/Assigned,Due to Date,Archived,Skill Category\n", "completions": "Timestamp,Event Type,Event ID,Event Name,Member ID,Name,Email,Evidence,Score,Submission ID,Status,Evidence File ID,Evidence URL,Evidence Filename,Evidence MIME Type,Evidence Size,Reviewer Email,Reviewer Name,Reviewed At,Review Note,Status Changed At,Status Changed By\n", "skillRequirements": "Member ID,Skill,Category,Required,Target Score\n", "subteams": "Subteam ID,Name,Description,Color,Active\nlegacy-1,Electronics & Embedded,,purple,TRUE\nlegacy-2,Software & AI,,teal,TRUE\nlegacy-3,Mechanics & Integration,,blue,TRUE\n", "memberships": "Subteam ID,Member ID,Role,Active\nlegacy-1,2521059,Member,TRUE\nlegacy-2,2520780,Leader,TRUE\nlegacy-2,2520186,Member,TRUE\nlegacy-1,2520594,Leader,TRUE\nlegacy-3,2520622,Member,TRUE\nlegacy-3,2540213,Leader,TRUE\nlegacy-1,2520189,Member,TRUE\nlegacy-3,2520448,Member,TRUE\nlegacy-2,2560172,Member,TRUE\nlegacy-1,2540004,Member,TRUE\nlegacy-3,2540244,Member,TRUE\nlegacy-2,2540300,Member,TRUE\nlegacy-1,2560129,Member,TRUE\nlegacy-3,2520756,Member,TRUE\nlegacy-2,2521242,Member,TRUE\nlegacy-1,2520190,Member,TRUE\nlegacy-3,2520175,Member,TRUE\nlegacy-2,2550031,Member,TRUE\nlegacy-1,2560148,Member,TRUE\nlegacy-3,2520070,Member,TRUE\nlegacy-2,2520609,Member,TRUE\nlegacy-1,2520406,Member,TRUE\nlegacy-3,2520112,Member,TRUE\nlegacy-2,2520398,Member,TRUE\nlegacy-1,2560005,Member,TRUE\n", "references": "Reference ID,Title,URL,Description,Added By,Added By Name,Added At,Deleted\n"}};
 /* Local-only adapter. The production page does not contain preview identities or database exports. */
 const LocalHub = (() => {
   let db;
@@ -6554,6 +6939,17 @@ const LocalHub = (() => {
       row["Evidence File ID"] = "local-" + row["Submission ID"];
       row["Evidence URL"] = "local-evidence:" + row["Submission ID"];
     }
+    if (!result.unchanged && action === "addTaskAttachment") {
+      const event = HubModel.eventByKey(result.db, payload.key);
+      const files = event.attachments;
+      const file = files[files.length - 1];
+      const bytes = Uint8Array.from(atob(payload.upload.base64), (c) => c.charCodeAt(0));
+      file.fileId = "local-" + file.id;
+      attachments.set(file.id, URL.createObjectURL(new Blob([bytes], {
+        type: file.mimeType === "text/markdown" ? "text/plain" : file.mimeType,
+      })));
+      event.row["Task Attachments"] = JSON.stringify(files);
+    }
     db = result.db;
     return { success: true, data: snapshot(), unchanged: result.unchanged };
   }
@@ -6639,6 +7035,10 @@ const dateLabel = (value) => {
         year: "numeric",
       });
 };
+const meetingSchedule = (event) =>
+  dateLabel(event.meetingDate) + (event.meetingTime ? ` · ${event.meetingTime} Cairo` : "");
+const meetingOrder = (a, b) =>
+  a.meetingDate.localeCompare(b.meetingDate) || a.meetingTime.localeCompare(b.meetingTime);
 const saveBlob = (blob, name) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -6746,6 +7146,7 @@ function Heading({ eyebrow, title, description, children, hero = false }) {
 }
 function Modal({ title, onClose, children, busy = false }) {
   const ref = useRef();
+  const titleId = React.useId();
   useEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
@@ -6754,7 +7155,7 @@ function Modal({ title, onClose, children, busy = false }) {
   return (
     <dialog
       ref={ref}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) onClose();
@@ -6764,7 +7165,7 @@ function Modal({ title, onClose, children, busy = false }) {
       }}
     >
       <div className="dialog-header">
-        <h2 id="dialog-title">{title}</h2>
+        <h2 id={titleId} dir="auto">{title}</h2>
         <Button
           icon="x"
           className="icon-button ghost"
@@ -6776,6 +7177,23 @@ function Modal({ title, onClose, children, busy = false }) {
       <div className="dialog-body">{children}</div>
     </dialog>
   );
+}
+function Markdown({ text }) {
+  if (!text.trim()) return <p className="muted">No description yet.</p>;
+  if (!window.marked || !window.DOMPurify)
+    return <div className="markdown-content plain" dir="auto">{text}</div>;
+  const content = document.createElement("div");
+  content.append(window.DOMPurify.sanitize(window.marked.parse(text, { breaks: true }), {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ["form", "button", "style"],
+    FORBID_ATTR: ["style", "id", "name"],
+    RETURN_DOM_FRAGMENT: true,
+  }));
+  content.querySelectorAll("a[href]").forEach((link) => {
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+  });
+  return <div className="markdown-content" dir="auto" dangerouslySetInnerHTML={{ __html: content.innerHTML }} />;
 }
 function Chart({ options, theme }) {
   const ref = useRef();
@@ -6912,6 +7330,7 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
   const [newId] = useState(newRequestId);
   const row = event ? event.row : {};
   const [memberSearch, setMemberSearch] = useState("");
+  const [previewDescription, setPreviewDescription] = useState(false);
   const [draft, setDraft] = useState(() => ({
     key: event?.key || "",
     type,
@@ -6920,11 +7339,14 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
     due: event?.due || "",
     members: event ? event.eligible.map(M.memberKey) : db.team.map(M.memberKey),
     status: M.status(row.Status),
-    date: M.dateOnly(row.Date),
+    date: event?.meetingDate || "",
+    time: event?.meetingTime || "",
+    optionalMembers: [...(event?.optionalMembers || [])],
     loggingEnabled: event?.loggingEnabled || false,
     link: row.Link || row.Attachments || "",
     trackName: row["Track Name"] || "",
-    obligation: row.Obligability || "Optional",
+    obligation: type === "Meet"
+      ? event?.obligation || "Mandatory" : row.Obligability || "Optional",
   }));
   const field = (key, label, props = {}) => (
     <label className={"field " + (props.full ? "full" : "")}>
@@ -6964,22 +7386,29 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
             full: true,
             maxLength: 240,
           })}
-          <label className="field full">
-            Description
-            <textarea
-              aria-label="Description"
-              value={draft.description}
-              onChange={(e) =>
-                setDraft({ ...draft, description: e.target.value })
-              }
-              maxLength={16000}
-              placeholder={
-                type === "Task"
-                  ? "What needs to be done?"
-                  : "A short note for participants (optional)"
-              }
-            />
-          </label>
+          <div className="field full">
+            <div className="row spread">
+              <label htmlFor="event-description">Description</label>
+              {type === "Task" && (
+                <Button type="button" className="small" icon={previewDescription ? "pencil" : "eye"}
+                  aria-pressed={previewDescription}
+                  onClick={() => setPreviewDescription(!previewDescription)}>
+                  {previewDescription ? "Edit description" : "Preview Markdown"}
+                </Button>
+              )}
+            </div>
+            {previewDescription ? <Markdown text={draft.description} /> : (
+              <textarea
+                id="event-description"
+                value={draft.description}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                maxLength={16000}
+                placeholder={type === "Task"
+                  ? "What needs to be done? Markdown is supported."
+                  : "A short note for participants (optional)"}
+              />
+            )}
+          </div>
           {type === "Task" && (
             <>
               <label className="field">
@@ -7001,9 +7430,16 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
           {type === "Meet" && (
             <>
               {field("date", "Meeting date", { type: "date", required: true })}
-              {field("link", "Meeting link or location", {
-                placeholder: "Call URL or meeting location",
-              })}
+              {field("time", "Meeting time (Cairo)", { type: "time", required: !event })}
+              <label className="field">
+                Meeting obligation
+                <select value={draft.obligation}
+                  onChange={(e) => setDraft({ ...draft, obligation: e.target.value })}>
+                  <option>Mandatory</option>
+                  <option>Optional</option>
+                </select>
+              </label>
+              {field("link", "Meeting link or location", { placeholder: "Call URL or meeting location" })}
               <label className="meeting-logging-toggle full">
                 <input
                   type="checkbox"
@@ -7085,7 +7521,7 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
                 <button
                   type="button"
                   className="text-link"
-                  onClick={() => setDraft({ ...draft, members: [] })}
+                  onClick={() => setDraft({ ...draft, members: [], optionalMembers: [] })}
                 >
                   Clear
                 </button>
@@ -7105,22 +7541,40 @@ function EventEditor({ event, type, db, onSave, onClose, busy, error }) {
                 )
                 .map((m) => {
                   const key = M.memberKey(m);
+                  const selected = draft.members.includes(key);
                   return (
-                    <label className="check-label" key={key}>
+                    <div className="member-picker-row" key={key}>
+                    <label className="check-label">
                       <input
                         type="checkbox"
-                        checked={draft.members.includes(key)}
+                        checked={selected}
                         onChange={(e) =>
                           setDraft({
                             ...draft,
                             members: e.target.checked
                               ? [...draft.members, key]
                               : draft.members.filter((v) => v !== key),
+                            optionalMembers: e.target.checked
+                              ? draft.optionalMembers : draft.optionalMembers.filter((v) => v !== key),
                           })
                         }
                       />
                       <span dir="auto">{m.Name}</span>
                     </label>
+                    {type === "Meet" && selected && (
+                      <select className="member-obligation"
+                        aria-label={`Attendance obligation for ${m.Name}`}
+                        value={draft.optionalMembers.includes(key) ? "Optional" : "Mandatory"}
+                        onChange={(e) => setDraft({
+                          ...draft,
+                          optionalMembers: e.target.value === "Optional"
+                            ? [...draft.optionalMembers, key] : draft.optionalMembers.filter((v) => v !== key),
+                        })}>
+                        <option>Mandatory</option>
+                        <option>Optional</option>
+                      </select>
+                    )}
+                    </div>
                   );
                 })}
             </div>
@@ -7442,20 +7896,11 @@ function ReviewQueue({ db, type, eventId = "", onReview, busy }) {
       row["Event Type"] === type && (!eventId || row["Event ID"] === eventId),
   );
   return (
-    <section className="panel review-queue" aria-label="Admin review queue">
-      <div className="row spread">
-        <div>
-          <span className="eyebrow">Admin review</span>
-          <h2>
-            {type === "Meet" ? "Attendance approvals" : "Course approvals"}
-          </h2>
-          <p className="muted">
-            Open a submission, then approve completion or return it with
-            feedback. You can also review your own submissions.
-          </p>
-        </div>
+    <details className="panel review-queue" aria-label="Admin review queue" open={eventId ? true : undefined}>
+      <summary className="review-summary">
+        <strong>Admin review · {type === "Meet" ? "Attendance" : "Courses"}</strong>
         <span className="badge warning">{rows.length} pending</span>
-      </div>
+      </summary>
       {!rows.length ? (
         <p className="muted">
           New{" "}
@@ -7483,16 +7928,66 @@ function ReviewQueue({ db, type, eventId = "", onReview, busy }) {
           ))}
         </div>
       )}
-    </section>
+    </details>
+  );
+}
+function TaskAttachmentEditor({ event, onSave, onClose }) {
+  const [label, setLabel] = useState("");
+  const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
+  const [newId] = useState(newRequestId);
+  return (
+    <Modal title="Upload task attachment" onClose={onClose} busy={reading}>
+      <form className="stack" onSubmit={async (e) => {
+        e.preventDefault();
+        const file = e.currentTarget.elements.file.files[0];
+        if (!file || reading) return;
+        setReading(true);
+        setError("");
+        try {
+          if (file.size > M.MAX_EVIDENCE_BYTES) throw new Error("Choose a file up to 10 MB.");
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error("The file could not be read."));
+            reader.readAsDataURL(file);
+          });
+          const upload = { name: file.name, base64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
+          M.validateTaskAttachment(upload);
+          if (await onSave("addTaskAttachment", { key: event.key, upload, label, newId }))
+            onClose();
+          else setError("The attachment could not be queued. Check the file and try again.");
+        } catch (err) {
+          setError(err.message);
+        } finally {
+          setReading(false);
+        }
+      }}>
+        <label className="field">File
+          <input type="file" name="file" accept={M.TASK_ATTACHMENT_ACCEPT} required disabled={reading} />
+        </label>
+        <small className="muted">PDF, PNG, JPG, GIF, Markdown, text, CSV and Office files up to 10 MB.</small>
+        <label className="field">Label (optional)
+          <input className="input" value={label} maxLength={120} disabled={reading}
+            onChange={(e) => setLabel(e.target.value)} />
+        </label>
+        {error && <Notice kind="error">{error}</Notice>}
+        <div className="dialog-footer">
+          <Button type="submit" className="primary" icon="upload" disabled={reading}>Upload file</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 function TaskEvidence({ event, member, admin, onSave, busy, children }) {
   const [open, setOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef(newRequestId());
   const links = event.links || [];
+  const files = event.attachments;
   const canAdd =
     member &&
     (admin ||
@@ -7529,7 +8024,7 @@ function TaskEvidence({ event, member, admin, onSave, busy, children }) {
       )}
     </li>
   );
-  if (!canAdd && !links.length && !children) return null;
+  if (!canAdd && !links.length && !files.length && !children) return null;
   return (
     <section
       className="task-evidence"
@@ -7550,6 +8045,32 @@ function TaskEvidence({ event, member, admin, onSave, busy, children }) {
           </Button>
         )}
       </div>
+      {canAdd && (
+        <Button className="small" icon="paperclip" disabled={busy}
+          onClick={() => setUploadOpen(true)}>Upload attachment</Button>
+      )}
+      {files.length > 0 && (
+        <ul className="task-attachment-list" aria-label="Task attachments">
+          {files.map((file) => {
+            const url = IS_LOCAL && file.fileId?.startsWith("local-")
+              ? LocalHub.fileUrl(file.id) : safeUrl(file.url);
+            return (
+              <li key={file.id}>
+                <div>
+                  {url ? (
+                    <a href={url} target="_blank" rel="noopener noreferrer" title={file.name}>
+                      <Icon name="paperclip" size={13} />
+                      <bdi>{file.label || file.name}</bdi>
+                    </a>
+                  ) : <span>{file.label || file.name} · {file.fileId ? "Unavailable" : "Uploading…"}</span>}
+                  {file.uploader && <small>Uploaded by <bdi>{file.uploader}</bdi></small>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {uploadOpen && <TaskAttachmentEditor event={event} onSave={onSave} onClose={() => setUploadOpen(false)} />}
       {links.length > 0 && <ul>{links.slice(-3).reverse().map(render)}</ul>}
       {links.length > 3 && (
         <details>
@@ -7887,6 +8408,109 @@ function EventTools({
     </div>
   );
 }
+function TaskAssignees({ event, member, onSetCompletion, busy }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = React.useId();
+  const viewer = member && M.memberKey(member);
+  const entries = [
+    ...event.eligible.map((person) => ({
+      key: M.memberKey(person),
+      name: person.Name,
+    })),
+    ...event.unresolved.map((name) => ({
+      key: "unmatched:" + M.norm(name),
+      name,
+      unmatched: true,
+    })),
+  ];
+  const assignees = [
+    ...new Map(entries.map((person) => [person.key, person])).values(),
+  ];
+  const shown = (person, index) => index < 3 || (person.key === viewer && !!onSetCompletion);
+  const remaining = assignees.filter((person, index) => !shown(person, index)).length;
+  return (
+    <section
+      className="task-assignees"
+      aria-label={`Task assignees for ${event.title}`}
+    >
+      <div className="task-assignee-heading">
+        <span className="meta">
+          <Icon name="users" size={13} />
+          Assignees
+        </span>
+        {remaining > 0 && (
+          <button
+            type="button"
+            className="task-assignee-toggle"
+            aria-label={`${expanded ? "Show fewer" : "Show more"} assignees for ${event.title}`}
+            aria-expanded={expanded}
+            aria-controls={listId}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? "Show less" : `+${remaining} more`}
+            <Icon name={expanded ? "chevron-up" : "chevron-down"} size={13} />
+          </button>
+        )}
+      </div>
+      {assignees.length ? (
+        <ul className="task-assignee-list" id={listId}>
+          {assignees.filter((person, index) => expanded || shown(person, index)).map((person) => (
+            <li key={person.key} title={person.name}
+              className={person.key === viewer && onSetCompletion ? "own-task-assignment" : ""}>
+              <bdi>{person.name}</bdi>
+              {person.unmatched && <small>Not linked</small>}
+              {!person.unmatched && (person.key === viewer && onSetCompletion ? (
+                <button type="button" className="personal-task-toggle" role="switch"
+                  aria-label={`My completion for ${event.title}`}
+                  aria-checked={event.completed.has(person.key)}
+                  disabled={busy}
+                  onClick={() => onSetCompletion("setTaskCompletion", {
+                    key: event.key,
+                    completed: !event.completed.has(person.key),
+                  })}>
+                  <Icon name={event.completed.has(person.key) ? "check-circle-2" : "circle"} size={14} />
+                  {event.completed.has(person.key) ? "Completed" : "Mark complete"}
+                </button>
+              ) : event.completed.has(person.key) && <small className="task-person-done">Completed</small>)}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="meta">No assignees</p>
+      )}
+    </section>
+  );
+}
+function MeetingAttendance({ event }) {
+  return (
+    <>
+      <p className="muted">{event.totalCompleted} of {event.totalEligible} invited members attended.</p>
+      {!event.totalEligible && <p className="muted">No invitees recorded.</p>}
+      <ul className="progress-detail-list">
+        {event.eligible.map((person) => {
+          const state = M.eventState(event, person, today());
+          return (
+            <li key={M.memberKey(person)}>
+              <strong dir="auto">{person.Name}</strong>
+              <span className={"badge meeting-obligation " + (event.optionalMembers.has(M.memberKey(person)) ? "optional" : "mandatory")}>
+                {event.optionalMembers.has(M.memberKey(person)) ? "Optional" : "Mandatory"}
+              </span>
+              <span className={"badge " + (state.completed ? "success" : state.pending ? "warning" : "")}>
+                {state.completed ? "Attended" : state.pending ? "Pending review" : "Not recorded"}
+              </span>
+            </li>
+          );
+        })}
+        {[...new Set(event.unresolved)].map((name) => (
+          <li key={name}>
+            <strong dir="auto">{name}</strong>
+            <span className="badge">{event.legacyCompletions.some((token) => M.norm(token) === M.norm(name)) ? "Attended · Not linked" : "Not linked"}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 function EventCard({
   event,
   member,
@@ -7908,6 +8532,7 @@ function EventCard({
   busy: pageBusy,
   syncJob = null,
 }) {
+  const [overlay, setOverlay] = useState("");
   const busy = pageBusy || !!syncJob;
   const state = M.eventState(event, member, today());
   const done = event.totalCompleted;
@@ -7935,7 +8560,8 @@ function EventCard({
         "event-card " +
         (isDone ? "completed " : "") +
         (state.pending ? "pending-review " : "") +
-        (state.upcoming ? "upcoming-meeting" : "")
+        (state.upcoming ? "upcoming-meeting " : "") +
+        (event.type === "Meet" ? "meeting-" + event.obligation.toLowerCase() : "")
       }
       data-event-type={event.type}
       draggable={event.type === "Task" && admin && !busy}
@@ -7979,6 +8605,9 @@ function EventCard({
                   : event.type}
           </span>
           {event.archived && <span className="badge">Archived</span>}
+          {event.type === "Meet" && (
+            <span className={"badge meeting-obligation " + event.obligation.toLowerCase()}>{event.obligation}</span>
+          )}
           {event.requirement && (
             <span className="badge" aria-label="Required project skill">
               Required
@@ -7998,6 +8627,8 @@ function EventCard({
         />
       </div>
       <h3 dir="auto">{event.title}</h3>
+      {event.type === "Task" && <TaskAssignees event={event} member={member}
+        onSetCompletion={syncJob ? undefined : onTaskLink} busy={busy} />}
       {event.type === "Meet" && (
         <div
           className={"meeting-schedule " + (state.upcoming ? "upcoming" : "")}
@@ -8005,7 +8636,7 @@ function EventCard({
           <Icon name="calendar-days" size={16} />
           <strong>
             {event.meetingDate
-              ? dateLabel(event.meetingDate)
+              ? meetingSchedule(event)
               : "Date to be confirmed"}
           </strong>
           <small>
@@ -8048,12 +8679,11 @@ function EventCard({
         <p className="review-hint">Progress updates after admin approval.</p>
       )}
       {pending.length > 0 && onReview && (
-        <div className="event-review-action">
-          <span>
-            {pending.length}{" "}
-            {pending.length === 1 ? "submission needs" : "submissions need"}{" "}
-            your approval
-          </span>
+        <details className="event-review-action">
+          <summary className="review-summary">
+            <strong>Admin review</strong>
+            <span className="badge warning">{pending.length} pending</span>
+          </summary>
           <Button
             className="small primary"
             icon="clipboard-check"
@@ -8063,7 +8693,7 @@ function EventCard({
           >
             {event.type === "Meet" ? "Review attendance" : "Review completions"}
           </Button>
-        </div>
+        </details>
       )}
       {state.submission?.["Review Note"] && (
         <p className="review-hint" dir="auto">
@@ -8071,7 +8701,15 @@ function EventCard({
         </p>
       )}
       {state.submission && <EvidenceLink row={state.submission} />}
-      {event.description && (
+      {event.type === "Task" && event.description && (
+        <div className="card-description">
+          <p className="description" dir="auto">{event.description}</p>
+          <button className="text-link description-toggle" type="button"
+            aria-label={`Preview description for ${event.title}`}
+            onClick={() => setOverlay("description")}>Preview description</button>
+        </div>
+      )}
+      {event.type !== "Task" && event.description && (
         <CardDescription text={event.description} title={event.title} />
       )}
       <div className="event-metadata">
@@ -8118,10 +8756,17 @@ function EventCard({
       </div>
       {!event.requirement && (
         <div className="event-progress-summary">
-          <span className="meta">
-            <Icon name="users" size={13} />
-            {done} / {event.totalEligible} completed
-          </span>
+          {event.type === "Meet" ? (
+            <button className="text-link" type="button" onClick={() => setOverlay("attendance")}
+              aria-label={`View attendance progress for ${event.title}`}>
+              <Icon name="users" size={13} />
+              {done} / {event.totalEligible} attended
+            </button>
+          ) : (
+            <span className="meta"><Icon name="users" size={13} />
+              {done} / {event.totalEligible} completed
+            </span>
+          )}
           {event.totalEligible > 0 && (
             <Progress
               label={`${event.title} team completion`}
@@ -8246,6 +8891,12 @@ function EventCard({
           </TaskEvidence>
         )}
       </footer>
+      {overlay && (
+        <Modal title={overlay === "attendance" ? `Attendance · ${event.title}` : event.title}
+          onClose={() => setOverlay("")}>
+          {overlay === "attendance" ? <MeetingAttendance event={event} /> : <Markdown text={event.description} />}
+        </Modal>
+      )}
     </article>
   );
 }
@@ -8278,8 +8929,8 @@ function EventTab({
     [db.activity],
   );
   const telegramDeliveries = useMemo(
-    () => HubTelegram.deliveries(db),
-    [db.activity],
+    () => HubTelegram.deliveries(db, db.telegram?.chatId),
+    [db.activity, db.telegram?.chatId],
   );
   const confirmed = M.events(db).filter((e) => e.type === type);
   const drafts = jobs.filter(
@@ -8326,7 +8977,9 @@ function EventTab({
           ? onTelegramPreview
           : undefined
       }
-      telegramStatus={telegramDeliveries.get(e.key)?.status || ""}
+      telegramStatus={HubTelegram.currentDelivery(
+        telegramDeliveries.get(e.key), HubTelegram.announcementState(M, e),
+      )?.status || ""}
       onArchive={onArchive}
       onDelete={onDelete}
       onMove={onMove}
@@ -8348,8 +9001,8 @@ function EventTab({
         description={
           type === "Task"
             ? admin
-              ? "Move tasks between columns or choose a status. Progress follows the task's board status."
-              : "Track your assigned work and its current board status."
+              ? "Manage board status and see each assignee’s completion."
+              : "Mark your own work complete directly on each assigned task."
             : M.REVIEW_TYPES.includes(type)
               ? "Submit your work, track its review, and update it whenever needed. Only approved records count toward progress."
               : `Manage ${M.LABELS[type].toLowerCase()} and record your own completion here. Progress counts only eligible members.`
@@ -8492,9 +9145,7 @@ function EventTab({
                 (e) => M.eventState(e, member, today()).upcoming === upcoming,
               )
               .sort((a, b) =>
-                upcoming
-                  ? a.meetingDate.localeCompare(b.meetingDate)
-                  : b.meetingDate.localeCompare(a.meetingDate),
+                upcoming ? meetingOrder(a, b) : meetingOrder(b, a),
               );
             if (!rows.length) return null;
             return (
@@ -8595,7 +9246,7 @@ function Overview({ db, member, onNavigate }) {
   const pending = stages.find((s) => s.status === "Pending").count;
   const upcoming = own
     .filter((e) => M.eventState(e, member, today()).upcoming)
-    .sort((a, b) => a.meetingDate.localeCompare(b.meetingDate));
+    .sort(meetingOrder);
   const strengths = member
     ? M.skillGroups(db, member, all)
         .filter((g) => M.PROJECT_FIELDS.includes(g.name))
@@ -8904,7 +9555,7 @@ function Overview({ db, member, onNavigate }) {
               </h3>
               <p className="muted">
                 {upcoming.length
-                  ? dateLabel(upcoming[0].meetingDate)
+                  ? meetingSchedule(upcoming[0])
                   : "Your next scheduled team meeting will appear here."}
               </p>
               <Button className="small" onClick={() => onNavigate("Meet")}>
@@ -9196,7 +9847,14 @@ function SkillsPage({
     </>
   );
 }
-function MemberProgress({ member, progress }) {
+function MemberProgress({ db, member, progress }) {
+  const [detailType, setDetailType] = useState("");
+  const key = M.memberKey(member);
+  const detailEvents = detailType ? M.events(db, { types: [detailType] })
+    .filter((event) => event.completed.has(key) ||
+      (!event.archived && event.eligible.some((person) => M.memberKey(person) === key)))
+    .sort((a, b) => Number(b.completed.has(key)) - Number(a.completed.has(key)) ||
+      (b.meetingDate || b.due).localeCompare(a.meetingDate || a.due)) : [];
   return (
     <section
       className="panel member-progress"
@@ -9233,7 +9891,10 @@ function MemberProgress({ member, progress }) {
             >
               <div className="member-progress-label">
                 <Icon name={icons[type]} size={15} />
-                <span>{M.LABELS[type]}</span>
+                {["Task", "Meet"].includes(type) ? (
+                  <button className="text-link" type="button"
+                    onClick={() => setDetailType(type)}>{M.LABELS[type]}</button>
+                ) : <span>{M.LABELS[type]}</span>}
               </div>
               <Progress
                 label={`${M.LABELS[type]} assigned event progress`}
@@ -9250,6 +9911,30 @@ function MemberProgress({ member, progress }) {
           );
         })}
       </div>
+      {detailType && (
+        <Modal title={`${M.LABELS[detailType]} · ${member.Name}`} onClose={() => setDetailType("")}>
+          {!detailEvents.length && <p className="muted">No assignments or completions recorded.</p>}
+          <ul className="progress-detail-list">
+            {detailEvents.map((event) => {
+              const state = M.eventState(event, member, today());
+              const attended = detailType === "Meet";
+              return (
+                <li key={event.key}>
+                  <div>
+                    <strong dir="auto">{event.title}</strong>
+                    {event.meetingDate && <small>{meetingSchedule(event)}</small>}
+                  </div>
+                  {event.archived && <span className="badge">Archived</span>}
+                  <span className={"badge " + (state.completed ? "success" : state.pending ? "warning" : "")}>
+                    {state.completed ? (attended ? "Attended" : "Completed") :
+                      state.pending ? "Pending review" : (attended ? "Attendance not recorded" : "Assigned")}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Modal>
+      )}
     </section>
   );
 }
@@ -9623,7 +10308,7 @@ function MemberProfile({ db, member, theme, analysis, onExport, onPrint }) {
           </div>
         )}
       </section>
-      <MemberProgress member={member} progress={progress} />
+      <MemberProgress key={M.memberKey(member)} db={db} member={member} progress={progress} />
       <section
         className="panel member-skill-matrix"
         data-testid="skill-matrix"
@@ -9841,6 +10526,39 @@ function Intelligence({
             </Empty>
           )}
         </div>
+      </div>
+    </>
+  );
+}
+function SubteamRail({ children, count }) {
+  const ref = useRef();
+  const [scrollable, setScrollable] = useState(false);
+  const hintId = React.useId();
+  useEffect(() => {
+    const node = ref.current;
+    const update = () => setScrollable(node.scrollWidth > node.clientWidth + 1);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [count]);
+  return (
+    <>
+      {scrollable && (
+        <p className="subteam-scroll-hint" id={hintId}>
+          <Icon name="move-horizontal" size={15} />
+          Scroll sideways to explore all subteams
+        </p>
+      )}
+      <div
+        ref={ref}
+        className="subteam-grid"
+        role="region"
+        aria-label="Subteam hierarchy"
+        aria-describedby={scrollable ? hintId : undefined}
+        tabIndex={scrollable ? 0 : undefined}
+      >
+        {children}
       </div>
     </>
   );
@@ -10141,7 +10859,7 @@ function Hierarchy({
           </div>
         </div>
       )}
-      <div className="subteam-grid" aria-label="Subteam hierarchy">
+      <SubteamRail count={visible.length}>
         {visible.map((t, index) => {
           const rows = structure.memberships.filter((r) => r.teamId === t.id);
           const leading = rows.filter((r) => r.role === "Leader"),
@@ -10203,7 +10921,7 @@ function Hierarchy({
             </section>
           );
         })}
-      </div>
+      </SubteamRail>
       {!visible.length && (
         <Empty title="No matching subteams">
           Choose All subteams or clear your search to explore the team.
@@ -10480,11 +11198,13 @@ function Activity({ db, member, admin, refreshing }) {
     addReference: "Added reference link",
     deleteReference: "Deleted reference link",
     moveTask: "Changed task status",
+    setTaskCompletion: "Updated personal task completion",
     completeEvent: "Submitted completion",
     updateSkillCompletion: "Updated skill result",
     revertCompletion: "Undid or withdrew completion",
     reviewSubmission: "Reviewed submission",
     addTaskLink: "Added task evidence",
+    addTaskAttachment: "Uploaded task attachment",
     removeTaskLink: "Removed task evidence",
     saveHierarchy: "Updated team distribution",
     saveSkillRequirements: "Updated required skills",
@@ -10507,6 +11227,7 @@ function Activity({ db, member, admin, refreshing }) {
               ? "telegram"
               : [
                     "completeEvent",
+                    "setTaskCompletion",
                     "revertCompletion",
                     "updateSkillCompletion",
                     "attendEvent",
@@ -10515,7 +11236,7 @@ function Activity({ db, member, admin, refreshing }) {
                 ? "submissions"
                 : row.Action === "reviewSubmission"
                   ? "reviews"
-                  : ["addTaskLink", "removeTaskLink"].includes(row.Action)
+                  : ["addTaskLink", "removeTaskLink", "addTaskAttachment"].includes(row.Action)
                     ? "evidence"
                     : "management";
           let summary = actionLabels[row.Action] || row.Action;

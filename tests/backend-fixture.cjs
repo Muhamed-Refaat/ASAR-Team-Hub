@@ -140,10 +140,20 @@ function environment(email = "head@example.com", initialTime = Date.now()) {
       },
       base64Decode: (value) => [...Buffer.from(value, "base64")],
       newBlob: (bytes, mimeType, name) => ({ bytes, mimeType, name }),
-      formatDate: (d, tz, format) =>
-        format === "yyyy-MM-dd"
-          ? d.toISOString().slice(0, 10)
-          : d.toISOString(),
+      formatDate: (d, tz, format) => {
+        const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+          timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+          hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+        }).formatToParts(d).map(({ type, value }) => [type, value]));
+        const date = `${parts.year}-${parts.month}-${parts.day}`;
+        const time = `${parts.hour}:${parts.minute}`;
+        return {
+          "yyyy-MM-dd": date,
+          "yyyy-MM-dd'T'HH:mm": date + "T" + time,
+          "yyyy-MM-dd HH:mm": date + " " + time,
+          "HH:mm": time,
+        }[format] || d.toISOString();
+      },
     },
     PropertiesService: {
       getScriptProperties: () => ({
@@ -225,15 +235,18 @@ function environment(email = "head@example.com", initialTime = Date.now()) {
       },
     },
     DriveApp: {
+      Access: { ANYONE: "ANYONE", ANYONE_WITH_LINK: "ANYONE_WITH_LINK", PRIVATE: "PRIVATE" },
       getFolderById: (id) => folders.get(id),
-      createFolder: (name) => {
+      createFolder: (name, folderId = "folder-" + email) => {
         const folder = {
-          getId: () => "folder-" + email,
+          getId: () => folderId,
+          getSharingAccess: () => "PRIVATE",
           createFile: (blob) => {
             const id = "file-" + (files.length + 1);
             const file = {
               blob,
               owner: email,
+              folderId,
               viewers: [],
               trashed: false,
               getId: () => id,
@@ -241,6 +254,10 @@ function environment(email = "head@example.com", initialTime = Date.now()) {
               addViewer: (viewer) => {
                 if (failSharing) throw new Error("Sharing denied");
                 file.viewers.push(viewer);
+              },
+              addViewers: (viewers) => {
+                if (failSharing) throw new Error("Sharing denied");
+                file.viewers.push(...viewers);
               },
               setTrashed: (value) => {
                 file.trashed = value;
@@ -259,6 +276,7 @@ function environment(email = "head@example.com", initialTime = Date.now()) {
       createTextOutput: (text) => ({ setMimeType: () => text }),
     },
   });
+  context.DriveApp.createFolder("Task attachments", "1fU1YAA09Ket7o30FbEYcVSdcg1yXXMLx");
   vm.runInContext(fs.readFileSync("Code.gs", "utf8"), context);
   return {
     context,

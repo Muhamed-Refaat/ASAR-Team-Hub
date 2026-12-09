@@ -16,6 +16,9 @@ const HubModel = (() => {
       "description",
       "members",
       "date",
+      "time",
+      "obligation",
+      "optionalMembers",
       "link",
       "loggingEnabled",
       "due",
@@ -44,6 +47,9 @@ const HubModel = (() => {
     Meet: [
       "Meeting title",
       "Date",
+      "Meeting Time",
+      "Obligation",
+      "Optional Attendees",
       "Description",
       "Attachments",
       "Invited/Assigned",
@@ -68,10 +74,45 @@ const HubModel = (() => {
   const REVIEW_TYPES = ["Learning", "Meet"];
   const COMPLETION_STATES = ["Uncompleted", "Pending", "Completed"];
   const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
+  const TASK_ATTACHMENT_FORMATS = {
+    pdf: ["application/pdf", "JVBERi0"],
+    png: ["image/png", "iVBORw0KGgo"],
+    jpg: ["image/jpeg", "/9j/"],
+    jpeg: ["image/jpeg", "/9j/"],
+    gif: ["image/gif", "R0lGOD"],
+    md: ["text/markdown"],
+    txt: ["text/plain"],
+    csv: ["text/csv"],
+    docx: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "UEsDB"],
+    xlsx: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "UEsDB"],
+    pptx: ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "UEsDB"],
+  };
+  const TASK_ATTACHMENT_ACCEPT = Object.keys(TASK_ATTACHMENT_FORMATS)
+    .map((extension) => "." + extension).join(",");
   const completionStatus = (row) =>
     COMPLETION_STATES.includes(clean(row.Status))
       ? clean(row.Status)
       : "Completed";
+  function validateTaskAttachment(upload) {
+    const name = clean(upload?.name).replace(/[\\/\x00-\x1f]/g, "_");
+    const extension = name.split(".").pop().toLowerCase();
+    const format = Object.hasOwn(TASK_ATTACHMENT_FORMATS, extension)
+      ? TASK_ATTACHMENT_FORMATS[extension] : null;
+    assert(name.includes(".") && name.length <= 200 && format,
+      "Choose a PDF, Markdown, text, CSV, image or Office file.");
+    const [mimeType, signature] = format;
+    const base64 = upload.base64;
+    assert(typeof base64 === "string" && base64.length > 0 &&
+      base64.length <= Math.ceil(MAX_EVIDENCE_BYTES / 3) * 4 &&
+      base64.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(base64),
+      "Invalid attachment or file exceeds 10 MB.");
+    const size = (base64.length / 4) * 3 -
+      (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
+    assert(size > 0 && size <= MAX_EVIDENCE_BYTES &&
+      (!signature || base64.startsWith(signature)),
+      "The file contents do not match its extension or exceed 10 MB.");
+    return { name, mimeType, size };
+  }
   function validateUpload(upload) {
     assert(
       upload && typeof upload === "object",
@@ -158,6 +199,12 @@ const HubModel = (() => {
     })[norm(v).replace(/\s/g, "")] || "Pending";
   const dateOnly = (v) =>
     /^\d{4}-\d{2}-\d{2}/.test(clean(v)) ? clean(v).slice(0, 10) : "";
+  const validTime = (value) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+  const meetingTime = (row) => {
+    if (Object.hasOwn(row, "Meeting Time") && clean(row["Meeting Time"]))
+      return validTime(clean(row["Meeting Time"])) ? clean(row["Meeting Time"]) : "";
+    return /^\d{4}-\d{2}-\d{2}[T ]((?:[01]\d|2[0-3]):[0-5]\d)/.exec(clean(row.Date))?.[1] || "";
+  };
   const validDate = (v) =>
     /^\d{4}-\d{2}-\d{2}$/.test(clean(v)) &&
     !isNaN(Date.parse(v + "T00:00:00Z")) &&
@@ -443,6 +490,14 @@ const HubModel = (() => {
       return [];
     }
   }
+  function taskAttachments(row) {
+    try {
+      const files = JSON.parse(clean(row["Task Attachments"]) || "[]");
+      return Array.isArray(files) ? files : [];
+    } catch (_) {
+      return [];
+    }
+  }
   function references(db) {
     return (db.references || []).filter(
       (row) => !truth(row.Deleted) && clean(row.Title) && clean(row.URL),
@@ -451,7 +506,7 @@ const HubModel = (() => {
   function makeEvent(db, type, title, eventId, row, logs, log) {
     const assigned = clean(
       type === "Task"
-        ? row.Assignees
+        ? (row["Task Title"] ? row.Assignees : log?.["Invited/Assigned"])
         : row["Invited/Assigned"] || (log && log["Invited/Assigned"]),
     );
     const eligible = assigned
@@ -459,15 +514,15 @@ const HubModel = (() => {
       : type === "Task"
         ? []
         : activeTeam(db);
+    const legacyNames = logs.map((l) =>
+      clean(type === "Task" && truth(l["Legacy Captured"])
+        ? l["Legacy Completed"] : l["Attendees/Completed"]),
+    ).join("\n");
     const key = `${type}:${eventId}`;
     const completions = (db.completions || []).filter(
       (c) => clean(c["Event ID"]) === key,
     );
-    const legacyPeople = people(
-      db,
-      logs.map((l) => clean(l["Attendees/Completed"])).join("\n"),
-    );
-    // A legacy task status only describes the whole assignment. New task completion is per member.
+    const legacyPeople = people(db, legacyNames);
     const identity = (token) => {
       const m = resolveMember(db, token);
       return m ? memberKey(m) : "unmatched:" + norm(token);
@@ -482,7 +537,7 @@ const HubModel = (() => {
         : eligible.map(memberKey),
     );
     const completedIdentities = new Set(
-      list(logs.map((l) => clean(l["Attendees/Completed"])).join("\n"))
+      list(legacyNames)
         .filter(currentIdentity)
         .map(identity),
     );
@@ -501,15 +556,6 @@ const HubModel = (() => {
         completedIdentities.add(memberKey(m));
       } else if (!m && c.Name) completedIdentities.add(identity(c.Name));
     });
-    if (type === "Task") {
-      // Kanban status is the sole current completion state. Preserve old personal logs as history.
-      completed.clear();
-      completedIdentities.clear();
-      if (status(row.Status) === "Completed") {
-        eligible.forEach((m) => completed.add(memberKey(m)));
-        eligibleIdentities.forEach((key) => completedIdentities.add(key));
-      }
-    }
     const due = dateOnly(
       row["Due to Date"] ||
         (log && log["Due to Date"]) ||
@@ -524,6 +570,7 @@ const HubModel = (() => {
         type === "Task"
           ? taskLinks(row).filter((link) => link.active !== false)
           : [],
+      attachments: type === "Task" ? taskAttachments(row) : [],
       title,
       row,
       log,
@@ -542,6 +589,11 @@ const HubModel = (() => {
       deleted: truth(row.Deleted) || logs.some((item) => truth(item.Deleted)),
       requirement: truth(row.Requirement),
       meetingDate: type === "Meet" ? dateOnly(row.Date) : "",
+      meetingTime: type === "Meet" ? meetingTime(row) : "",
+      obligation: type === "Meet" && norm(row.Obligation) === "optional"
+        ? "Optional" : "Mandatory",
+      optionalMembers: new Set(type === "Meet"
+        ? people(db, row["Optional Attendees"]).map(memberKey) : []),
       loggingEnabled: type !== "Meet" || truth(row["Logging Enabled"]),
       targetSkill: clean(
         row["Target Skill"] || (type === "Learning" ? row.Skill : ""),
@@ -550,9 +602,7 @@ const HubModel = (() => {
         clean(row["Skill Category"]) ||
         ratingCategory(db, row["Target Skill"] || title),
       unresolved: list(assigned).filter((t) => !resolveMember(db, t)),
-      legacyCompletions: list(
-        logs.map((l) => clean(l["Attendees/Completed"])).join("\n"),
-      ).filter((t) => !resolveMember(db, t)),
+      legacyCompletions: list(legacyNames).filter((t) => !resolveMember(db, t)),
     };
   }
   function pendingReviews(db, eventRows = events(db)) {
@@ -592,9 +642,7 @@ const HubModel = (() => {
         eligible &&
         !completed &&
         !pending &&
-        !closed &&
-        !event.archived &&
-        !loggingDisabled,
+        (event.type === "Task" || (!closed && !event.archived && !loggingDisabled)),
       label: completed
         ? "Completed by you"
         : pending
@@ -1004,11 +1052,36 @@ const HubModel = (() => {
         .filter(Boolean)
         .join("\n");
     };
-    if (action === "completeEvent" || action === "updateSkillCompletion") {
+    if (action === "setTaskCompletion") {
+      const e = find();
+      assert(e.type === "Task", "Personal task completion belongs to a task.");
+      const state = eventState(e, member, today);
+      assert(state.eligible, "Only task assignees can record their own completion.");
+      assert(typeof payload.completed === "boolean", "Choose a completion state.");
+      if (state.completed === payload.completed)
+        return { db: input, unchanged: true };
+      if (db.tasks?.includes(e.row)) e.row["Event ID"] = e.id;
+      db.completions.push({
+        "Submission ID": newId("task-completion"),
+        Timestamp: now,
+        "Event Type": e.type,
+        "Event ID": e.key,
+        "Event Name": e.title,
+        "Member ID": memberKey(member),
+        Name: clean(member.Name),
+        Email: norm(member.Mail),
+        Status: payload.completed ? "Completed" : "Uncompleted",
+        "Status Changed At": now,
+        "Status Changed By": norm(member.Mail),
+      });
+      syncLog(e);
+      target = e.title;
+      details = { member: memberKey(member), completed: payload.completed };
+    } else if (action === "completeEvent" || action === "updateSkillCompletion") {
       const e = find();
       assert(
         e.type !== "Task",
-        "Update task status using the Kanban board or status dropdown.",
+        "Use your personal completion toggle on the task card.",
       );
       target = e.title;
       if (
@@ -1158,6 +1231,45 @@ const HubModel = (() => {
       });
       syncLog(e);
       target = e.title;
+    } else if (action === "addTaskAttachment") {
+      const event = find();
+      assert(event.type === "Task", "Attachments belong to a task.");
+      assert(admin || eventState(event, member, today).eligible,
+        "Only task assignees or admins can upload attachments.");
+      assert(!event.archived, "Restore this task before adding an attachment.");
+      const file = validateTaskAttachment(payload.upload);
+      const label = safeText(payload.label);
+      assert(label.length <= 120, "Keep the attachment label within 120 characters.");
+      const storage = clean(event.row["Task Attachments"]) || "[]";
+      const files = JSON.parse(storage);
+      assert(Array.isArray(files), "Existing task attachments could not be read.");
+      const attachmentId = newId("task-attachment");
+      const previous = files.find((item) => item.id === attachmentId);
+      if (previous) {
+        assert(previous.memberId === memberKey(member), "This attachment ID is already in use.");
+        return { db: input, unchanged: true };
+      }
+      files.push({
+        id: attachmentId,
+        ...file,
+        label,
+        memberId: memberKey(member),
+        uploader: clean(member.Name),
+        timestamp: now,
+      });
+      assert(JSON.stringify(files).length <= 40000,
+        "This task's attachment list is full.");
+      event.row["Task Attachments"] = JSON.stringify(files);
+      if (!(db.tasks || []).includes(event.row)) {
+        db.tasks = db.tasks || [];
+        event.row.Assignees = event.eligible.map((person) => clean(person.Name)).join("\n");
+        event.row.Status = status(event.row.Status);
+        db.tasks.push(event.row);
+      }
+      event.row["Event ID"] = event.id;
+      event.row["Task Title"] = event.title;
+      target = event.title;
+      details = { attachment: attachmentId, name: file.name };
     } else if (["addTaskLink", "removeTaskLink"].includes(action)) {
       const event = find();
       assert(event.type === "Task", "Evidence links belong to a task.");
@@ -1284,11 +1396,26 @@ const HubModel = (() => {
           );
         }
         if (type === "Meet") {
+          const time = payload.time === undefined
+            ? meetingTime(row) : clean(payload.time);
+          assert(!time || validTime(time), "Choose a valid meeting time.");
           row.Date =
             payload.date === undefined
               ? dateOnly(row.Date)
               : clean(payload.date);
           assert(validDate(row.Date), "Choose a valid meeting date.");
+          row["Meeting Time"] = time;
+          row.Obligation = payload.obligation || existing?.obligation || "Mandatory";
+          assert(["Mandatory", "Optional"].includes(row.Obligation),
+            "Choose whether the meeting is mandatory or optional.");
+          const optional = payload.optionalMembers === undefined
+            ? [...(existing?.optionalMembers || [])] : list(payload.optionalMembers);
+          const selected = new Set(people(db, assigned).map(memberKey));
+          if (payload.optionalMembers !== undefined)
+            assert(optional.every((key) => selected.has(key)),
+              "Only invited members can be marked optional.");
+          row["Optional Attendees"] = [...new Set(optional)]
+            .filter((key) => selected.has(key)).join("\n");
           row.Attachments = safeText(payload.link);
           assert(
             payload.loggingEnabled === undefined ||
@@ -1674,8 +1801,10 @@ const HubModel = (() => {
     REVIEW_TYPES,
     COMPLETION_STATES,
     MAX_EVIDENCE_BYTES,
+    TASK_ATTACHMENT_ACCEPT,
     completionStatus,
     validateUpload,
+    validateTaskAttachment,
     LABELS,
     TABLES,
     TITLES,
@@ -1707,6 +1836,7 @@ const HubModel = (() => {
     eventByKey,
     pendingReviews,
     taskLinks,
+    taskAttachments,
     references,
     failureActivity,
     eventState,
@@ -1784,6 +1914,29 @@ const HubTelegram = (() => {
       ? `${Number(match[3])} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(match[2]) - 1]} ${match[1]} (Cairo)`
       : clean(value);
   }
+  function cairoNow() {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Africa/Cairo", year: "numeric", month: "2-digit",
+      day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  }
+  function meetingPhase(event, now) {
+    const date = now.slice(0, 10);
+    if (!event.meetingDate) return "unscheduled";
+    if (event.meetingDate > date) return "upcoming";
+    if (event.meetingDate < date) return "past";
+    return event.meetingTime && event.meetingTime <= now.slice(11, 16)
+      ? "started" : "today";
+  }
+  function announcementState(model, event, now) {
+    if (event.type === "Task") return model.status(event.row.Status);
+    if (event.type === "Meet") return [
+      meetingPhase(event, now || cairoNow()), event.meetingDate, event.meetingTime,
+      event.obligation, event.loggingEnabled,
+    ].join("|");
+    return "course";
+  }
   function details(row) {
     try {
       const value = JSON.parse(row.Details || "{}");
@@ -1819,13 +1972,26 @@ const HubTelegram = (() => {
       }),
     );
   }
+  function currentDelivery(delivery, state) {
+    if (!delivery) return null;
+    if (delivery.state) return delivery.state === state ? delivery : null;
+    const text = delivery.text || "";
+    const taskStatus = /^.+ Status: (Backlog|Pending|In progress|Blocked|Completed)$/m.exec(text)?.[1];
+    if (taskStatus) return taskStatus.replace("In progress", "InProgress") === state ? delivery : null;
+    const meetingDate = /^.+ Meeting date: (.+)$/m.exec(text)?.[1];
+    if (meetingDate) {
+      const [phase, date, time] = state.split("|");
+      return phase === "upcoming" && !time && meetingDate === dateLabel(date) ? delivery : null;
+    }
+    return delivery;
+  }
   function url(value) {
     let text = clean(value);
     if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/|$)/i.test(text))
       text = "https://" + text;
     return /^https?:\/\/[^\s<>"']+$/i.test(text) ? text : "";
   }
-  function preview(model, db, key, hubUrl) {
+  function preview(model, db, key, hubUrl, now = cairoNow()) {
     const creation = creations(db).get(key);
     const event = model.eventByKey(db, key);
     if (
@@ -1838,6 +2004,12 @@ const HubTelegram = (() => {
       );
     if (event.archived)
       throw new Error("Restore this event before announcing it.");
+    const state = announcementState(model, event, now);
+    const updatedTask = (db.activity || []).some((row) => {
+      const item = details(row);
+      return item.event === key && item.outcome === "Succeeded" &&
+        (row.Action === "moveTask" || row.Action === "saveTask" && item.created === false);
+    });
     let text = "";
     const styles = [];
     const add = (value, type) => {
@@ -1853,8 +2025,20 @@ const HubTelegram = (() => {
     };
     add(
       {
-        Task: "📌 NEW TASK",
-        Meet: "📅 NEW MEETING",
+        Task: {
+          Backlog: updatedTask ? "📌 TASK IN BACKLOG" : "📌 NEW TASK",
+          Pending: updatedTask ? "📌 TASK PENDING" : "📌 NEW TASK",
+          InProgress: "🔵 TASK IN PROGRESS",
+          Blocked: "🔴 TASK BLOCKED",
+          Completed: "✅ TASK COMPLETED",
+        }[state],
+        Meet: {
+          upcoming: "📅 UPCOMING MEETING",
+          today: "📅 MEETING TODAY",
+          started: "📅 MEETING STARTED",
+          past: "📋 PAST MEETING",
+          unscheduled: "📅 MEETING TO BE SCHEDULED",
+        }[meetingPhase(event, now)],
         Learning: "🎓 NEW COURSE",
       }[event.type],
       "bold",
@@ -1864,8 +2048,15 @@ const HubTelegram = (() => {
     add("\n\n");
     add(clip(event.title, 240), "bold");
     add("\n\n");
-    if (event.meetingDate)
-      line("🗓️", "Meeting date", dateLabel(event.meetingDate));
+    if (event.meetingDate) {
+      const date = dateLabel(event.meetingDate);
+      line("🗓️", "Meeting date", event.meetingTime
+        ? date.replace(" (Cairo)", ` at ${event.meetingTime} (Cairo)`) : date);
+    }
+    if (event.type === "Meet") {
+      line("👥", "Meeting obligation", event.obligation);
+      line("📝", "Attendance logging", event.loggingEnabled ? "Open" : "Closed");
+    }
     if (event.due) line("⏳", "Due", dateLabel(event.due));
     if (event.type === "Task") {
       const status = model.status(event.row.Status);
@@ -1881,7 +2072,8 @@ const HubTelegram = (() => {
         status.replace("InProgress", "In progress"),
       );
     }
-    const names = event.eligible.map((member) => clean(member.Name));
+    const names = event.eligible.map((member) => clean(member.Name) +
+      (event.optionalMembers.has(model.memberKey(member)) ? " (optional)" : ""));
     line(
       "👥",
       "Assigned to",
@@ -1913,17 +2105,10 @@ const HubTelegram = (() => {
       line("👤", "Created by", clip(creator.Name, 160));
     }
     add("\n");
-    add(
-      {
-        Task: "🚀 Let’s turn plans into progress.",
-        Meet: "🤝 See you there. Let’s move forward together.",
-        Learning: "🌱 Learn it. Apply it. Share what you discover.",
-      }[event.type],
-      "italic",
-    );
     return {
       key,
       type: event.type,
+      state,
       title: event.title,
       text,
       entities: styles,
@@ -1934,7 +2119,7 @@ const HubTelegram = (() => {
     const meta = db.telegram || {};
     let message = preview(model, db, key, meta.url || "");
     const delivery = meta.chatId
-      ? deliveries(db, meta.chatId).get(key) || null
+      ? currentDelivery(deliveries(db, meta.chatId).get(key), message.state)
       : null;
     if (
       delivery &&
@@ -1959,6 +2144,8 @@ const HubTelegram = (() => {
     details,
     creations,
     deliveries,
+    currentDelivery,
+    announcementState,
     preview,
     clientPreview,
     entities,
@@ -1969,6 +2156,7 @@ if (typeof module !== "undefined" && module.exports)
   module.exports = HubTelegram;
 
 const SPREADSHEET_ID = "188lG-b__CVXFxj2ebrGXilpfw8-Y7Q-O9KrGzkOWqkU";
+const TASK_ATTACHMENTS_FOLDER_ID_ = "1fU1YAA09Ket7o30FbEYcVSdcg1yXXMLx";
 const HUB_SHEETS_ = {
   supervisor: "Supervisor",
   team: "Team",
@@ -2030,6 +2218,7 @@ function readHubSheet_(ss, name, snapshots) {
       "Function in Architecture",
     ];
   }
+  const timeZone = Session.getScriptTimeZone() || "Africa/Cairo";
   return rows
     .slice(headerIndex + 1)
     .filter((row) => row.some((v, i) => headers[i] && v !== "" && v !== null))
@@ -2042,14 +2231,20 @@ function readHubSheet_(ss, name, snapshots) {
           v instanceof Date
             ? Utilities.formatDate(
                 v,
-                Session.getScriptTimeZone() || "Africa/Cairo",
+                timeZone,
                 name === "Activity" || name === "Completion"
                   ? "yyyy-MM-dd'T'HH:mm:ssXXX"
-                  : "yyyy-MM-dd",
+                  : name === "Meet" && header === "Date"
+                    ? "yyyy-MM-dd HH:mm"
+                    : name === "Meet" && header === "Meeting Time"
+                      ? "HH:mm"
+                      : "yyyy-MM-dd",
               )
             : v == null
               ? ""
               : v;
+        if (v instanceof Date && name === "Meet" && header === "Date")
+          record[header] = record[header].replace(/ 00:00$/, "");
       });
       return record;
     });
@@ -2090,6 +2285,8 @@ function hubCommandData_(ss, action, payload, snapshots) {
     "moveTask",
     "addTaskLink",
     "removeTaskLink",
+    "addTaskAttachment",
+    "setTaskCompletion",
     "completeEvent",
     "updateSkillCompletion",
     "revertCompletion",
@@ -2103,6 +2300,7 @@ function hubCommandData_(ss, action, payload, snapshots) {
     if (
       [
         "completeEvent",
+        "setTaskCompletion",
         "updateSkillCompletion",
         "revertCompletion",
         "reviewSubmission",
@@ -2182,6 +2380,7 @@ function executeHubCommand(action, payload, options) {
     if (!result.unchanged) {
       // The transition validates identity, eligibility, state and bytes before Drive is touched.
       let evidenceFile = null;
+      let taskFile = null;
       if (action === "completeEvent" && payload && payload.upload) {
         const submission =
           result.db.completions[result.db.completions.length - 1];
@@ -2195,6 +2394,15 @@ function executeHubCommand(action, payload, options) {
         submission["Evidence URL"] = evidenceFile.getUrl();
       }
       try {
+        if (action === "addTaskAttachment") {
+          const event = HubModel.eventByKey(result.db, payload.key);
+          const files = event.attachments;
+          const attachment = files[files.length - 1];
+          taskFile = saveHubTaskAttachment_(before, session, payload.upload, attachment);
+          attachment.fileId = taskFile.getId();
+          attachment.url = taskFile.getUrl();
+          event.row["Task Attachments"] = JSON.stringify(files);
+        }
         loadedKeys
           .filter(
             (key) =>
@@ -2237,6 +2445,16 @@ function executeHubCommand(action, payload, options) {
               evidenceFile.setTrashed(true);
           } catch (_) {
             /* Keep the evidence if persistence cannot be determined. */
+          }
+        }
+        if (taskFile) {
+          try {
+            const fileId = taskFile.getId();
+            if (!readHubSheet_(ss, "Task").some((row) =>
+              HubModel.taskAttachments(row).some((file) => file.fileId === fileId)))
+              taskFile.setTrashed(true);
+          } catch (_) {
+            /* Keep the attachment if persistence cannot be determined. */
           }
         }
         throw error;
@@ -2285,6 +2503,31 @@ function executeHubCommand(action, payload, options) {
     throw error;
   } finally {
     lock.releaseLock();
+  }
+}
+
+function saveHubTaskAttachment_(db, session, upload, attachment) {
+  const blob = Utilities.newBlob(
+    Utilities.base64Decode(upload.base64), attachment.mimeType, attachment.name,
+  );
+  let folder, file;
+  try {
+    folder = DriveApp.getFolderById(TASK_ATTACHMENTS_FOLDER_ID_);
+    file = folder.createFile(blob);
+  } catch (error) {
+    throw new Error("Could not upload to the task attachments folder. Check that your Google account has Editor access. " + error.message);
+  }
+  try {
+    const sharing = folder.getSharingAccess();
+    if ([DriveApp.Access.ANYONE, DriveApp.Access.ANYONE_WITH_LINK].includes(sharing))
+      return file;
+    const viewers = [...new Set(HubModel.activeTeam(db).map((member) =>
+      HubModel.norm(member.Mail)).filter((email) => email && email !== session.email))];
+    if (viewers.length) file.addViewers(viewers);
+    return file;
+  } catch (error) {
+    file.setTrashed(true);
+    throw new Error("Could not share the attachment with the team. " + error.message);
   }
 }
 
@@ -2475,8 +2718,10 @@ function getTelegramPreview(key) {
   if (!session.memberId)
     throw new Error("Sign in with your team account to preview notifications.");
   const config = hubTelegramConfig_();
-  let preview = HubTelegram.preview(HubModel, db, key, config.url);
-  const delivery = HubTelegram.deliveries(db, config.chatId).get(key) || null;
+  let preview = HubTelegram.preview(HubModel, db, key, config.url, hubTelegramTime_());
+  const delivery = HubTelegram.currentDelivery(
+    HubTelegram.deliveries(db, config.chatId).get(key), preview.state,
+  );
   const waiting =
     delivery &&
     ["Queued", "Sending", "Retrying", "Sent"].includes(delivery.status);
@@ -2544,6 +2789,10 @@ function getTelegramPreview(key) {
   };
 }
 
+function hubTelegramTime_() {
+  return Utilities.formatDate(new Date(), "Africa/Cairo", "yyyy-MM-dd'T'HH:mm");
+}
+
 function hubQueueTelegram_(db, session, payload, now) {
   if (!session.isAdmin)
     throw new Error(
@@ -2551,8 +2800,10 @@ function hubQueueTelegram_(db, session, payload, now) {
     );
   const config = hubTelegramConfig_();
   // Revalidate even duplicate requests: deleted events cannot be announced.
-  const preview = HubTelegram.preview(HubModel, db, payload.key, config.url);
-  const existing = HubTelegram.deliveries(db, config.chatId).get(payload.key);
+  const preview = HubTelegram.preview(HubModel, db, payload.key, config.url, hubTelegramTime_());
+  const existing = HubTelegram.currentDelivery(
+    HubTelegram.deliveries(db, config.chatId).get(payload.key), preview.state,
+  );
   if (
     existing &&
     ["Queued", "Sending", "Retrying", "Sent"].includes(existing.status)
@@ -2599,6 +2850,7 @@ function hubQueueTelegram_(db, session, payload, now) {
       outcome: "Queued",
       telegram: {
         status: "Queued",
+        state: preview.state,
         text: preview.text,
         entities: preview.entities,
         url: preview.url,
@@ -2804,20 +3056,20 @@ function hubTelegramUpdate_(ss, rows, index, data, status, error) {
   SpreadsheetApp.flush();
 }
 
-function hubTelegramEventDeleted_(ss, key) {
+function hubTelegramEvent_(ss, key) {
   const type = String(key || "").split(":")[0];
   const table = HubModel.TABLES[type];
-  if (!["Task", "Meet", "Learning"].includes(type)) return true;
+  if (!["Task", "Meet", "Learning"].includes(type)) return null;
   // Check the source before claiming: its deletion may have persisted even if
   // the later Activity write failed. Never send from a stale outbox snapshot.
-  const event = HubModel.events(
+  return HubModel.eventByKey(
     {
       [table]: readHubSheet_(ss, HUB_SHEETS_[table]),
       logs: readHubSheet_(ss, "Log"),
     },
+    key,
     { includeDeleted: true },
-  ).find((item) => item.key === key);
-  return !!event?.deleted;
+  );
 }
 
 function hubTelegramClaim_() {
@@ -2867,14 +3119,18 @@ function hubTelegramClaim_() {
         );
         return { skipped: true };
       }
-      if (hubTelegramEventDeleted_(ss, data.event)) {
+      const event = hubTelegramEvent_(ss, data.event);
+      if (!event || event.deleted || event.archived ||
+        !HubTelegram.currentDelivery(item,
+          HubTelegram.announcementState(HubModel, event, hubTelegramTime_()))) {
         hubTelegramUpdate_(
           ss,
           rows,
           index,
           data,
           "Cancelled",
-          "This event was deleted before delivery.",
+          !event || event.deleted ? "This event was deleted before delivery."
+            : "The event state changed. Preview the current announcement before sending.",
         );
         return { skipped: true };
       }

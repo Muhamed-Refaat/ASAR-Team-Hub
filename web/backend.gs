@@ -1,4 +1,5 @@
 const SPREADSHEET_ID = "188lG-b__CVXFxj2ebrGXilpfw8-Y7Q-O9KrGzkOWqkU";
+const TASK_ATTACHMENTS_FOLDER_ID_ = "1fU1YAA09Ket7o30FbEYcVSdcg1yXXMLx";
 const HUB_SHEETS_ = {
   supervisor: "Supervisor",
   team: "Team",
@@ -60,6 +61,7 @@ function readHubSheet_(ss, name, snapshots) {
       "Function in Architecture",
     ];
   }
+  const timeZone = Session.getScriptTimeZone() || "Africa/Cairo";
   return rows
     .slice(headerIndex + 1)
     .filter((row) => row.some((v, i) => headers[i] && v !== "" && v !== null))
@@ -72,14 +74,20 @@ function readHubSheet_(ss, name, snapshots) {
           v instanceof Date
             ? Utilities.formatDate(
                 v,
-                Session.getScriptTimeZone() || "Africa/Cairo",
+                timeZone,
                 name === "Activity" || name === "Completion"
                   ? "yyyy-MM-dd'T'HH:mm:ssXXX"
-                  : "yyyy-MM-dd",
+                  : name === "Meet" && header === "Date"
+                    ? "yyyy-MM-dd HH:mm"
+                    : name === "Meet" && header === "Meeting Time"
+                      ? "HH:mm"
+                      : "yyyy-MM-dd",
               )
             : v == null
               ? ""
               : v;
+        if (v instanceof Date && name === "Meet" && header === "Date")
+          record[header] = record[header].replace(/ 00:00$/, "");
       });
       return record;
     });
@@ -120,6 +128,8 @@ function hubCommandData_(ss, action, payload, snapshots) {
     "moveTask",
     "addTaskLink",
     "removeTaskLink",
+    "addTaskAttachment",
+    "setTaskCompletion",
     "completeEvent",
     "updateSkillCompletion",
     "revertCompletion",
@@ -133,6 +143,7 @@ function hubCommandData_(ss, action, payload, snapshots) {
     if (
       [
         "completeEvent",
+        "setTaskCompletion",
         "updateSkillCompletion",
         "revertCompletion",
         "reviewSubmission",
@@ -212,6 +223,7 @@ function executeHubCommand(action, payload, options) {
     if (!result.unchanged) {
       // The transition validates identity, eligibility, state and bytes before Drive is touched.
       let evidenceFile = null;
+      let taskFile = null;
       if (action === "completeEvent" && payload && payload.upload) {
         const submission =
           result.db.completions[result.db.completions.length - 1];
@@ -225,6 +237,15 @@ function executeHubCommand(action, payload, options) {
         submission["Evidence URL"] = evidenceFile.getUrl();
       }
       try {
+        if (action === "addTaskAttachment") {
+          const event = HubModel.eventByKey(result.db, payload.key);
+          const files = event.attachments;
+          const attachment = files[files.length - 1];
+          taskFile = saveHubTaskAttachment_(before, session, payload.upload, attachment);
+          attachment.fileId = taskFile.getId();
+          attachment.url = taskFile.getUrl();
+          event.row["Task Attachments"] = JSON.stringify(files);
+        }
         loadedKeys
           .filter(
             (key) =>
@@ -267,6 +288,16 @@ function executeHubCommand(action, payload, options) {
               evidenceFile.setTrashed(true);
           } catch (_) {
             /* Keep the evidence if persistence cannot be determined. */
+          }
+        }
+        if (taskFile) {
+          try {
+            const fileId = taskFile.getId();
+            if (!readHubSheet_(ss, "Task").some((row) =>
+              HubModel.taskAttachments(row).some((file) => file.fileId === fileId)))
+              taskFile.setTrashed(true);
+          } catch (_) {
+            /* Keep the attachment if persistence cannot be determined. */
           }
         }
         throw error;
@@ -315,6 +346,31 @@ function executeHubCommand(action, payload, options) {
     throw error;
   } finally {
     lock.releaseLock();
+  }
+}
+
+function saveHubTaskAttachment_(db, session, upload, attachment) {
+  const blob = Utilities.newBlob(
+    Utilities.base64Decode(upload.base64), attachment.mimeType, attachment.name,
+  );
+  let folder, file;
+  try {
+    folder = DriveApp.getFolderById(TASK_ATTACHMENTS_FOLDER_ID_);
+    file = folder.createFile(blob);
+  } catch (error) {
+    throw new Error("Could not upload to the task attachments folder. Check that your Google account has Editor access. " + error.message);
+  }
+  try {
+    const sharing = folder.getSharingAccess();
+    if ([DriveApp.Access.ANYONE, DriveApp.Access.ANYONE_WITH_LINK].includes(sharing))
+      return file;
+    const viewers = [...new Set(HubModel.activeTeam(db).map((member) =>
+      HubModel.norm(member.Mail)).filter((email) => email && email !== session.email))];
+    if (viewers.length) file.addViewers(viewers);
+    return file;
+  } catch (error) {
+    file.setTrashed(true);
+    throw new Error("Could not share the attachment with the team. " + error.message);
   }
 }
 
@@ -505,8 +561,10 @@ function getTelegramPreview(key) {
   if (!session.memberId)
     throw new Error("Sign in with your team account to preview notifications.");
   const config = hubTelegramConfig_();
-  let preview = HubTelegram.preview(HubModel, db, key, config.url);
-  const delivery = HubTelegram.deliveries(db, config.chatId).get(key) || null;
+  let preview = HubTelegram.preview(HubModel, db, key, config.url, hubTelegramTime_());
+  const delivery = HubTelegram.currentDelivery(
+    HubTelegram.deliveries(db, config.chatId).get(key), preview.state,
+  );
   const waiting =
     delivery &&
     ["Queued", "Sending", "Retrying", "Sent"].includes(delivery.status);
@@ -574,6 +632,10 @@ function getTelegramPreview(key) {
   };
 }
 
+function hubTelegramTime_() {
+  return Utilities.formatDate(new Date(), "Africa/Cairo", "yyyy-MM-dd'T'HH:mm");
+}
+
 function hubQueueTelegram_(db, session, payload, now) {
   if (!session.isAdmin)
     throw new Error(
@@ -581,8 +643,10 @@ function hubQueueTelegram_(db, session, payload, now) {
     );
   const config = hubTelegramConfig_();
   // Revalidate even duplicate requests: deleted events cannot be announced.
-  const preview = HubTelegram.preview(HubModel, db, payload.key, config.url);
-  const existing = HubTelegram.deliveries(db, config.chatId).get(payload.key);
+  const preview = HubTelegram.preview(HubModel, db, payload.key, config.url, hubTelegramTime_());
+  const existing = HubTelegram.currentDelivery(
+    HubTelegram.deliveries(db, config.chatId).get(payload.key), preview.state,
+  );
   if (
     existing &&
     ["Queued", "Sending", "Retrying", "Sent"].includes(existing.status)
@@ -629,6 +693,7 @@ function hubQueueTelegram_(db, session, payload, now) {
       outcome: "Queued",
       telegram: {
         status: "Queued",
+        state: preview.state,
         text: preview.text,
         entities: preview.entities,
         url: preview.url,
@@ -834,20 +899,20 @@ function hubTelegramUpdate_(ss, rows, index, data, status, error) {
   SpreadsheetApp.flush();
 }
 
-function hubTelegramEventDeleted_(ss, key) {
+function hubTelegramEvent_(ss, key) {
   const type = String(key || "").split(":")[0];
   const table = HubModel.TABLES[type];
-  if (!["Task", "Meet", "Learning"].includes(type)) return true;
+  if (!["Task", "Meet", "Learning"].includes(type)) return null;
   // Check the source before claiming: its deletion may have persisted even if
   // the later Activity write failed. Never send from a stale outbox snapshot.
-  const event = HubModel.events(
+  return HubModel.eventByKey(
     {
       [table]: readHubSheet_(ss, HUB_SHEETS_[table]),
       logs: readHubSheet_(ss, "Log"),
     },
+    key,
     { includeDeleted: true },
-  ).find((item) => item.key === key);
-  return !!event?.deleted;
+  );
 }
 
 function hubTelegramClaim_() {
@@ -897,14 +962,18 @@ function hubTelegramClaim_() {
         );
         return { skipped: true };
       }
-      if (hubTelegramEventDeleted_(ss, data.event)) {
+      const event = hubTelegramEvent_(ss, data.event);
+      if (!event || event.deleted || event.archived ||
+        !HubTelegram.currentDelivery(item,
+          HubTelegram.announcementState(HubModel, event, hubTelegramTime_()))) {
         hubTelegramUpdate_(
           ss,
           rows,
           index,
           data,
           "Cancelled",
-          "This event was deleted before delivery.",
+          !event || event.deleted ? "This event was deleted before delivery."
+            : "The event state changed. Preview the current announcement before sending.",
         );
         return { skipped: true };
       }

@@ -91,10 +91,12 @@ const HubActions = (() => {
       return (
         {
           moveTask: "Task status saved.",
+          setTaskCompletion: "Personal task completion saved.",
           updateSkillCompletion: "Skill result saved.",
           revertCompletion: "Status reset saved.",
           reviewSubmission: "Review saved.",
           addTaskLink: "Evidence link saved.",
+          addTaskAttachment: "Task attachment saved.",
           removeTaskLink: "Evidence link removed.",
           queueTelegramNotification: "Announcement queued for Telegram.",
           saveHierarchy: "Team distribution saved.",
@@ -215,6 +217,7 @@ const HubActions = (() => {
       if (
         [
           "moveTask",
+          "setTaskCompletion",
           "saveTask",
           "saveEvent",
           "updateSkillCompletion",
@@ -231,9 +234,8 @@ const HubActions = (() => {
           ) {
             older.replacedBy = id;
             if (older.state === "failed") older.state = "superseded";
-            // A task can cross several columns while a previous request is in flight.
-            // Only the newest status that has not started saving needs a request.
-            if (action === "moveTask" && older.state === "queued")
+            // Keep the newest board status or personal toggle while a save is in flight.
+            if (["moveTask", "setTaskCompletion"].includes(action) && older.state === "queued")
               older.state = "superseded";
           }
         });

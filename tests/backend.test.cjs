@@ -465,13 +465,17 @@ test("production server rejects forged admin and member payload identities and a
   );
   assert.equal(e.locked(), false);
 });
-test("production task progress follows board status with no separate completion record", () => {
+test("production persists personal task progress across board moves and patch reads", () => {
   const e = environment("member@example.com");
   assert.throws(
     () => e.context.executeHubCommand("completeEvent", { key: "Task:task-1" }),
-    /Kanban board/,
+    /personal completion toggle/,
   );
-  assert.equal(e.context.getTeamData().completions.length, 0);
+  const payload = { key: "Task:task-1", completed: true, newId: "mine", commandId: "mark-mine" };
+  const saved = e.context.executeHubCommand("setTaskCompletion", payload, { response: "patch" });
+  assert.equal(saved.data.tables.completions[0]["Member ID"], "2");
+  assert.equal(saved.data.tables.completions[0]["Submission ID"], "task-completion-mine");
+  assert.equal(e.context.executeHubCommand("setTaskCompletion", payload).unchanged, true);
   e.setEmail("head@example.com");
   let result = e.context.executeHubCommand("moveTask", {
     key: "Task:task-1",
@@ -488,10 +492,62 @@ test("production task progress follows board status with no separate completion 
   });
   assert.equal(
     M.progress(result.data, result.data.team[1]).byType.Task.completed,
-    0,
+    1,
   );
-  assert.equal(result.data.completions.length, 0);
+  assert.equal(M.progress(result.data, result.data.team[0]).byType.Task.completed, 0);
+  assert.equal(result.data.completions.length, 1);
+  e.setEmail("member@example.com");
+  e.context.executeHubCommand("setTaskCompletion", { key: payload.key, completed: false });
+  assert.equal(M.eventByKey(e.context.getTeamData(), payload.key).totalCompleted, 0);
   assert.equal(e.locked(), false);
+});
+test("the first personal completion gives manually entered task rows a stable event ID", () => {
+  const e = environment("member@example.com");
+  e.sheets.Task.rows[1][3] = "";
+  const key = "Task:task-row-2";
+  e.context.executeHubCommand("setTaskCompletion", { key, completed: true }, { response: "patch" });
+  e.sheets.Task.rows.splice(1, 0, ["New sheet row", "", "Backlog", "another-task"]);
+  const task = M.eventByKey(e.context.getTeamData(), key);
+  assert.equal(task.title, "Build prototype");
+  assert.equal(task.completed.has("2"), true);
+});
+test("task uploads preserve file bytes and team-wide Drive access, deduplicate and recover from failure", () => {
+  const e = environment("member@example.com");
+  const key = "Task:task-1";
+  const base64 = Buffer.from("# Test attachment\nTeam notes").toString("base64");
+  const payload = { key, upload: { name: "notes.md", base64 }, label: "Team notes", newId: "notes" };
+  e.failSharing(true);
+  assert.throws(() => e.context.executeHubCommand("addTaskAttachment", payload), /share the attachment/);
+  assert.equal(e.files[0].trashed, true);
+  assert.equal(M.eventByKey(e.context.getTeamData(), key).attachments.length, 0);
+  e.failSharing(false);
+  e.context.executeHubCommand("addTaskAttachment", payload, { response: "patch" });
+  assert.equal(e.context.executeHubCommand("addTaskAttachment", payload).unchanged, true);
+  assert.equal(e.files.length, 2);
+  assert.equal(e.files[1].folderId, "1fU1YAA09Ket7o30FbEYcVSdcg1yXXMLx");
+  assert.deepEqual(e.files[1].viewers, ["head@example.com"]);
+  assert.equal(e.files[1].blob.mimeType, "text/markdown");
+  assert.equal(Buffer.from(e.files[1].blob.bytes).toString("base64"), base64);
+  e.setEmail("head@example.com");
+  const [file] = M.eventByKey(e.context.getTeamData(), key).attachments;
+  assert.equal(file.label, "Team notes");
+  assert.equal(file.uploader, "Member");
+  assert.match(file.url, /drive\.google\.com\/file\/d\/file-2\/view/);
+  assert.throws(() => e.context.executeHubCommand("addTaskAttachment", {
+    ...payload, newId: "wrong", upload: { name: "image.png", base64 },
+  }), /file contents/);
+  assert.equal(e.files.length, 2);
+  for (const [name, bytes, mimeType] of [
+    ["spec.pdf", Buffer.from("%PDF-1.4\nTest PDF"), "application/pdf"],
+    ["diagram.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2FYAAAAASUVORK5CYII=", "base64"), "image/png"],
+  ]) {
+    e.context.executeHubCommand("addTaskAttachment", {
+      key, newId: name, upload: { name, base64: bytes.toString("base64") },
+    });
+    assert.equal(e.files.at(-1).blob.mimeType, mimeType);
+    assert.deepEqual(Buffer.from(e.files.at(-1).blob.bytes), bytes);
+  }
+  assert.equal(M.eventByKey(e.context.getTeamData(), key).attachments.length, 3);
 });
 test("production edit preserves sparse columns and unrelated source data; rejects mutation POST from anonymous account", () => {
   const e = environment();
